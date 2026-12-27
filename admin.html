@@ -48,6 +48,25 @@
     .msg { color: #15803d; font-weight: 600; margin-top: 10px; font-size: 14px; }
     .err { color: #b91c1c; font-weight: 600; margin-top: 10px; font-size: 14px; word-break: break-word; }
     .meta { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+    .edit-banner {
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      color: #92400e;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      margin: 10px 0;
+    }
+    .edited-badge {
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      margin-left: 6px;
+      font-weight: 600;
+    }
     .history-box { margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 14px; }
     .hist-item {
       border: 1px solid #e2e8f0;
@@ -76,6 +95,12 @@
 
     <div id="panelBox" class="hidden">
       <div id="activeUser" class="meta"></div>
+
+      <div id="editBanner" class="edit-banner hidden">
+        <div id="editBannerText">Editing task...</div>
+        <button id="cancelEditBtn" class="small secondary" type="button">Cancel Edit</button>
+      </div>
+
       <label for="title">Task Title</label>
       <input type="text" id="title" placeholder="उदा. Watch Task" />
 
@@ -141,6 +166,10 @@
     const loginBox = document.getElementById("loginBox");
     const panelBox = document.getElementById("panelBox");
     const activeUser = document.getElementById("activeUser");
+    const editBanner = document.getElementById("editBanner");
+    const editBannerText = document.getElementById("editBannerText");
+    const cancelEditBtn = document.getElementById("cancelEditBtn");
+    const saveBtn = document.getElementById("saveBtn");
     const msgEl = document.getElementById("msg");
     const errEl = document.getElementById("err");
     const historyListEl = document.getElementById("historyList");
@@ -153,6 +182,25 @@
     const note1El = document.getElementById("note1");
     const note2El = document.getElementById("note2");
     const note3El = document.getElementById("note3");
+
+    let editingTarget = null;
+
+    function syncEditUi() {
+      if (editingTarget) {
+        editBanner.classList.remove("hidden");
+        editBannerText.textContent = `Editing: ${editingTarget.date} • ${editingTarget.entryKey}`;
+        saveBtn.textContent = "Update Task";
+      } else {
+        editBanner.classList.add("hidden");
+        editBannerText.textContent = "";
+        saveBtn.textContent = "Publish Task (Timestamp)";
+      }
+    }
+
+    function clearEditing() {
+      editingTarget = null;
+      syncEditUi();
+    }
 
     function isValidHttpsUrl(raw) {
       try {
@@ -279,6 +327,10 @@
           }
         }
 
+        if (editingTarget && editingTarget.date === dt && editingTarget.entryKey === entryKey) {
+          clearEditing();
+        }
+
         await loadAdminHistory(user);
         msgEl.textContent = `${dt} मधील टास्क डिलीट झाला (तारीख/इतर टास्क सुरक्षित).`;
       } catch (e) {
@@ -318,6 +370,10 @@
         historyListEl.innerHTML = "";
         for (const { dt, entryKey, item } of flat) {
           const timeLabel = item.timeLabel || formatTime(item.updatedAt) || entryKey;
+          const editedBadge = item.edited
+            ? `<span class="edited-badge">Edited</span>`
+            : "";
+
           const rows = [
             [1, item.url1, item.note1],
             [2, item.url2, item.note2],
@@ -336,7 +392,7 @@
           const div = document.createElement("div");
           div.className = "hist-item";
           div.innerHTML = `
-            <div class="hist-date">${escapeHtml(dt)} • ${escapeHtml(timeLabel)}</div>
+            <div class="hist-date">${escapeHtml(dt)} • ${escapeHtml(timeLabel)}${editedBadge}</div>
             <div class="hist-title">${escapeHtml(item.title || "")}</div>
             ${rows}
           `;
@@ -346,6 +402,13 @@
           loadBtn.className = "small secondary";
           loadBtn.textContent = "फॉर्ममध्ये लोड करा";
           loadBtn.addEventListener("click", () => {
+            editingTarget = {
+              date: dt,
+              entryKey,
+              updatedAt: item.updatedAt || null,
+              timeLabel
+            };
+            syncEditUi();
             titleEl.value = item.title || "";
             dateEl.value = item.date || dt;
             url1El.value = item.url1 || "";
@@ -394,8 +457,14 @@
       );
     }
 
+    cancelEditBtn.addEventListener("click", () => {
+      clearEditing();
+      clearStatus();
+    });
+
     onAuthStateChanged(auth, async (user) => {
       clearStatus();
+      clearEditing();
       const loggedIn = Boolean(user);
       loginBox.classList.toggle("hidden", loggedIn);
       panelBox.classList.toggle("hidden", !loggedIn);
@@ -427,10 +496,11 @@
 
     document.getElementById("logoutBtn").addEventListener("click", async () => {
       clearStatus();
+      clearEditing();
       await signOut(auth);
     });
 
-    document.getElementById("saveBtn").addEventListener("click", async () => {
+    saveBtn.addEventListener("click", async () => {
       clearStatus();
       const title = titleEl.value.trim();
       const date = dateEl.value;
@@ -450,45 +520,69 @@
         return;
       }
 
-      const btn = document.getElementById("saveBtn");
-      btn.disabled = true;
-      btn.textContent = "Publishing...";
+      const prevLabel = saveBtn.textContent;
+      saveBtn.disabled = true;
+      saveBtn.textContent = editingTarget ? "Updating..." : "Publishing...";
 
       try {
         const user = auth.currentUser;
         if (!user) throw new Error("आधी Login करा.");
         const idToken = await user.getIdToken(true);
 
-        const updatedAt = Date.now();
-        const entryKey = `t_${updatedAt}`;
-        const timeLabel = formatTime(updatedAt);
+        const isEditing = Boolean(editingTarget);
+        const targetDate = isEditing ? editingTarget.date : date;
+        const entryKey = isEditing ? editingTarget.entryKey : `t_${Date.now()}`;
+        const updatedAt = isEditing && editingTarget.updatedAt ? editingTarget.updatedAt : Date.now();
+        const timeLabel =
+          isEditing && editingTarget.timeLabel ? editingTarget.timeLabel : formatTime(updatedAt);
 
+        // Users साठी फक्त लिंक्स (notes आणि edited टॅग नाहीत)
         const publicPayload = { title, date, timeLabel, url1, url2, url3, updatedAt };
-        const historyPayload = { ...publicPayload, note1, note2, note3 };
+        const historyPayload = isEditing
+          ? { ...publicPayload, note1, note2, note3, edited: true, editedAt: Date.now() }
+          : { ...publicPayload, note1, note2, note3 };
 
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 12000);
 
-        const putJson = (path, bodyObj) =>
+        const sendJson = (path, method, bodyObj) =>
           fetch(`${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`, {
-            method: "PUT",
+            method,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(bodyObj),
             cache: "no-store",
             signal: controller.signal
           });
 
-        const encDate = encodeURIComponent(date);
+        const encTargetDate = encodeURIComponent(targetDate);
         const encKey = encodeURIComponent(entryKey);
 
-        const [rCurrent, rHist, rWeekly] = await Promise.all([
-          putJson("current", publicPayload),
-          putJson(`history/${encDate}/${encKey}`, historyPayload),
-          putJson(`weekly_history/${encDate}/${encKey}`, publicPayload)
-        ]);
+        const requests = [];
+        if (isEditing && entryKey === "legacy") {
+          requests.push(sendJson(`history/${encTargetDate}`, "PATCH", historyPayload));
+          requests.push(sendJson(`weekly_history/${encTargetDate}`, "PATCH", publicPayload));
+        } else {
+          requests.push(sendJson(`history/${encTargetDate}/${encKey}`, "PUT", historyPayload));
+          requests.push(sendJson(`weekly_history/${encTargetDate}/${encKey}`, "PUT", publicPayload));
+        }
+
+        // फक्त हाच टास्क सध्या current वर असेल (किंवा नवीन पब्लिश असेल) तरच current अपडेट करा
+        const curRes = await fetch(`${BASE_URL}/current.json`, { cache: "no-store" });
+        const curData = curRes.ok ? await curRes.json() : null;
+        const shouldUpdateCurrent =
+          !isEditing ||
+          (curData &&
+            ((editingTarget.updatedAt && curData.updatedAt === editingTarget.updatedAt) ||
+              (entryKey === "legacy" && curData.date === targetDate && !curData.timeLabel)));
+
+        if (shouldUpdateCurrent) {
+          requests.push(sendJson("current", "PUT", publicPayload));
+        }
+
+        const results = await Promise.all(requests);
         clearTimeout(timer);
 
-        for (const r of [rCurrent, rHist, rWeekly]) {
+        for (const r of results) {
           if (!r.ok) {
             const errJson = await r.json().catch(() => ({}));
             throw new Error(errJson?.error || `HTTP ${r.status}`);
@@ -496,14 +590,18 @@
         }
 
         await pruneOldWeeklyHistory(idToken);
+        clearEditing();
         await loadAdminHistory(user);
-        msgEl.textContent = `${date} (${timeLabel}) ला टास्क पब्लिश झाला!`;
+        msgEl.textContent = isEditing
+          ? `${targetDate} (${timeLabel}) टास्क अपडेट झाला (Edited).`
+          : `${date} (${timeLabel}) ला टास्क पब्लिश झाला!`;
       } catch (e) {
         errEl.textContent =
           e?.name === "AbortError" ? "Save timed out." : (e?.message || "Save करता आला नाही.");
       } finally {
-        btn.disabled = false;
-        btn.textContent = "Publish Task (Timestamp)";
+        saveBtn.disabled = false;
+        saveBtn.textContent = prevLabel;
+        syncEditUi();
       }
     });
   </script>
