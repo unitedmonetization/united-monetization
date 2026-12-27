@@ -90,7 +90,7 @@
   <script type="module">
     const BASE_URL =
       "https://united-monetization-dth-default-rtdb.asia-southeast1.firebasedatabase.app/daily_links";
-    const CACHE_KEY = "um_dth_daily_task_cache_v1";
+    const CACHE_KEY = "um_dth_daily_task_cache_v2";
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -130,6 +130,14 @@
       }
     }
 
+    function normalizeDayMap(rawVal) {
+      if (!rawVal || typeof rawVal !== "object") return [];
+      if (rawVal.title || rawVal.url1) {
+        return [["slot1", rawVal]];
+      }
+      return Object.entries(rawVal);
+    }
+
     function renderTask(data) {
       errEl.textContent = "";
       if (!data) {
@@ -139,7 +147,8 @@
         return;
       }
       titleEl.textContent = data.title || "Today's Task";
-      dateEl.textContent = data.date ? `Date: ${data.date}` : "";
+      const slotPart = data.slot ? ` • ${data.slot}` : "";
+      dateEl.textContent = data.date ? `Date: ${data.date}${slotPart}` : "";
       setBtn(openBtns[0], data.url1);
       setBtn(openBtns[1], data.url2);
       setBtn(openBtns[2], data.url3);
@@ -151,9 +160,17 @@
         return;
       }
       const cutoff = cutoffDateStr(7);
-      const entries = Object.entries(data)
-        .filter(([dt]) => dt >= cutoff)
-        .sort((a, b) => b[0].localeCompare(a[0]));
+      const entries = [];
+      for (const [dt, dayObj] of Object.entries(data)) {
+        if (dt < cutoff) continue;
+        for (const [slotKey, item] of normalizeDayMap(dayObj)) {
+          entries.push({ dt, slotKey, item: item || {} });
+        }
+      }
+
+      entries.sort(
+        (a, b) => (b.item.updatedAt || 0) - (a.item.updatedAt || 0) || b.dt.localeCompare(a.dt)
+      );
 
       if (!entries.length) {
         weeklyListEl.textContent = "गेल्या ७ दिवसांचा डेटा उपलब्ध नाही.";
@@ -161,11 +178,11 @@
       }
 
       weeklyListEl.innerHTML = "";
-      for (const [dt, item] of entries) {
+      for (const { dt, slotKey, item } of entries) {
         const div = document.createElement("div");
         div.className = "week-item";
         div.innerHTML = `
-          <div class="week-date">${dt}</div>
+          <div class="week-date">${dt} • ${item.slot || slotKey}</div>
           <div class="week-title">${item.title || ""}</div>
           <div class="week-links">
             ${isValidHttpsUrl(item.url1) ? `<a href="${item.url1}" target="_blank" rel="noopener">Link 1</a>` : ""}
