@@ -140,10 +140,16 @@
 
     function normalizeDayMap(rawVal) {
       if (!rawVal || typeof rawVal !== "object") return [];
-      if (rawVal.title || rawVal.url1) {
-        return [["legacy", rawVal]];
+      const entries = [];
+      if (rawVal.title || rawVal.url1 || rawVal.url2 || rawVal.url3) {
+        entries.push(["legacy", rawVal]);
       }
-      return Object.entries(rawVal);
+      for (const [k, v] of Object.entries(rawVal)) {
+        if (v && typeof v === "object" && (v.title || v.url1 || v.url2 || v.url3)) {
+          entries.push([k, v]);
+        }
+      }
+      return entries;
     }
 
     function renderTask(data) {
