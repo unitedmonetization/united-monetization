@@ -20,7 +20,7 @@
       box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
     }
     label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
-    input, button {
+    input, select, button {
       width: 100%;
       padding: 11px;
       margin: 6px 0 8px;
@@ -29,6 +29,7 @@
       border: 1px solid #cbd5e1;
       font-size: 15px;
       font-family: inherit;
+      background: #fff;
     }
     .link-group {
       border: 1px solid #e2e8f0;
@@ -75,10 +76,21 @@
     <div id="panelBox" class="hidden">
       <div id="activeUser" class="meta"></div>
       <label for="title">Task Title</label>
-      <input type="text" id="title" placeholder="उदा. Day 1 Watch Task" />
+      <input type="text" id="title" placeholder="उदा. Morning Watch Task" />
 
       <label for="date">Date</label>
       <input type="date" id="date" />
+
+      <label for="slot">Slot / Session (एका दिवसात ५–६ टास्क)</label>
+      <select id="slot">
+        <option value="slot1">Slot 1</option>
+        <option value="slot2">Slot 2</option>
+        <option value="slot3">Slot 3</option>
+        <option value="slot4">Slot 4</option>
+        <option value="slot5">Slot 5</option>
+        <option value="slot6">Slot 6</option>
+        <option value="auto">Auto (नवीन वेळ/एंट्री)</option>
+      </select>
 
       <div class="link-group">
         <label for="url1">Link 1 (https:// only)</label>
@@ -145,6 +157,7 @@
 
     const titleEl = document.getElementById("title");
     const dateEl = document.getElementById("date");
+    const slotEl = document.getElementById("slot");
     const url1El = document.getElementById("url1");
     const url2El = document.getElementById("url2");
     const url3El = document.getElementById("url3");
@@ -180,6 +193,15 @@
       return d.toISOString().slice(0, 10);
     }
 
+    function normalizeDayMap(rawVal) {
+      if (!rawVal || typeof rawVal !== "object") return [];
+      // जुना format (date खाली थेट { title, url1 }) आणि नवीन format ({ slot1: {...}, slot2: {...} }) दोन्ही सपोर्ट
+      if (rawVal.title || rawVal.url1) {
+        return [["slot1", rawVal]];
+      }
+      return Object.entries(rawVal);
+    }
+
     async function loadExistingTask() {
       try {
         const res = await fetch(`${BASE_URL}/current.json`, { cache: "no-store" });
@@ -208,10 +230,16 @@
           return;
         }
 
-        const entries = Object.entries(data).sort((a, b) => b[0].localeCompare(a[0]));
-        historyListEl.innerHTML = "";
+        const flat = [];
+        for (const [dt, dayObj] of Object.entries(data)) {
+          for (const [slotKey, item] of normalizeDayMap(dayObj)) {
+            flat.push({ dt, slotKey, item: item || {} });
+          }
+        }
+        flat.sort((a, b) => (b.item.updatedAt || 0) - (a.item.updatedAt || 0) || b.dt.localeCompare(a.dt));
 
-        for (const [dt, item] of entries) {
+        historyListEl.innerHTML = "";
+        for (const { dt, slotKey, item } of flat) {
           const rows = [
             [1, item.url1, item.note1],
             [2, item.url2, item.note2],
@@ -230,7 +258,7 @@
           const div = document.createElement("div");
           div.className = "hist-item";
           div.innerHTML = `
-            <div class="hist-date">${escapeHtml(dt)}</div>
+            <div class="hist-date">${escapeHtml(dt)} • ${escapeHtml(item.slot || slotKey)}</div>
             <div class="hist-title">${escapeHtml(item.title || "")}</div>
             ${rows}
             <button type="button" class="small secondary">फॉर्ममध्ये लोड करा</button>
@@ -238,6 +266,9 @@
           div.querySelector("button").addEventListener("click", () => {
             titleEl.value = item.title || "";
             dateEl.value = item.date || dt;
+            if (["slot1", "slot2", "slot3", "slot4", "slot5", "slot6"].includes(slotKey)) {
+              slotEl.value = slotKey;
+            }
             url1El.value = item.url1 || "";
             url2El.value = item.url2 || "";
             url3El.value = item.url3 || "";
@@ -312,6 +343,7 @@
       clearStatus();
       const title = titleEl.value.trim();
       const date = dateEl.value;
+      const selectedSlot = slotEl.value;
       const url1 = url1El.value.trim();
       const url2 = url2El.value.trim();
       const url3 = url3El.value.trim();
@@ -338,9 +370,10 @@
         const idToken = await user.getIdToken(true);
 
         const updatedAt = Date.now();
-        // Users साठी फक्त लिंक्स (notes नाहीत)
-        const publicPayload = { title, date, url1, url2, url3, updatedAt };
-        // Admin history साठी लिंक्स + notes
+        const slotKey = selectedSlot === "auto" ? `t_${updatedAt}` : selectedSlot;
+        const slotLabel = selectedSlot === "auto" ? new Date(updatedAt).toLocaleTimeString("mr-IN", { hour: "2-digit", minute: "2-digit" }) : selectedSlot.toUpperCase();
+
+        const publicPayload = { title, date, slot: slotLabel, url1, url2, url3, updatedAt };
         const historyPayload = { ...publicPayload, note1, note2, note3 };
 
         const controller = new AbortController();
@@ -355,10 +388,13 @@
             signal: controller.signal
           });
 
+        const encDate = encodeURIComponent(date);
+        const encSlot = encodeURIComponent(slotKey);
+
         const [rCurrent, rHist, rWeekly] = await Promise.all([
           putJson("current", publicPayload),
-          putJson(`history/${encodeURIComponent(date)}`, historyPayload),
-          putJson(`weekly_history/${encodeURIComponent(date)}`, publicPayload)
+          putJson(`history/${encDate}/${encSlot}`, historyPayload),
+          putJson(`weekly_history/${encDate}/${encSlot}`, publicPayload)
         ]);
         clearTimeout(timer);
 
@@ -371,7 +407,7 @@
 
         await pruneOldWeeklyHistory(idToken);
         await loadAdminHistory(user);
-        msgEl.textContent = "आजचा टास्क आणि हिस्ट्री सेव्ह झाली!";
+        msgEl.textContent = `${date} (${slotLabel}) टास्क सेव्ह झाला!`;
       } catch (e) {
         errEl.textContent =
           e?.name === "AbortError" ? "Save timed out." : (e?.message || "Save करता आला नाही.");
