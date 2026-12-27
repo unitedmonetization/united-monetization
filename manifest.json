@@ -1,0 +1,10 @@
+{
+  "name": "United Monetization DTH - Daily Task",
+  "short_name": "Daily Task",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": []
+}
