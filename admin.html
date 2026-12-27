@@ -30,9 +30,18 @@
       font-size: 15px;
       font-family: inherit;
     }
+    .link-group {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 10px;
+      background: #f8fafc;
+    }
+    .link-group label { margin-top: 0; }
+    .link-group input { margin-bottom: 6px; background: #fff; }
     button { background: #0f172a; color: #fff; border: 0; font-weight: 600; cursor: pointer; }
     button.secondary { background: #475569; }
-    button.small { width: auto; padding: 6px 10px; font-size: 13px; margin: 4px 4px 0 0; display: inline-block; }
+    button.small { width: auto; padding: 6px 10px; font-size: 13px; margin: 6px 4px 0 0; display: inline-block; }
     .hidden { display: none; }
     .msg { color: #15803d; font-weight: 600; margin-top: 10px; font-size: 14px; }
     .err { color: #b91c1c; font-weight: 600; margin-top: 10px; font-size: 14px; word-break: break-word; }
@@ -46,8 +55,9 @@
       background: #f8fafc;
     }
     .hist-date { font-weight: 700; font-size: 14px; }
-    .hist-title { font-size: 13px; color: #334155; margin: 3px 0; }
-    .hist-links a { font-size: 12px; color: #0f172a; margin-right: 10px; word-break: break-all; }
+    .hist-title { font-size: 13px; color: #334155; margin: 3px 0 6px; }
+    .hist-row { font-size: 12px; color: #0f172a; margin: 4px 0; word-break: break-all; }
+    .hist-note { color: #475569; font-style: italic; margin-left: 4px; }
   </style>
 </head>
 <body>
@@ -70,14 +80,23 @@
       <label for="date">Date</label>
       <input type="date" id="date" />
 
-      <label for="url1">Link 1 (https:// only)</label>
-      <input type="url" id="url1" placeholder="https://example.com/1" />
+      <div class="link-group">
+        <label for="url1">Link 1 (https:// only)</label>
+        <input type="url" id="url1" placeholder="https://example.com/1" />
+        <input type="text" id="note1" placeholder="Link 1 Text / Note (Admin History only)" />
+      </div>
 
-      <label for="url2">Link 2 (https:// only)</label>
-      <input type="url" id="url2" placeholder="https://example.com/2" />
+      <div class="link-group">
+        <label for="url2">Link 2 (https:// only)</label>
+        <input type="url" id="url2" placeholder="https://example.com/2" />
+        <input type="text" id="note2" placeholder="Link 2 Text / Note (Admin History only)" />
+      </div>
 
-      <label for="url3">Link 3 (https:// only)</label>
-      <input type="url" id="url3" placeholder="https://example.com/3" />
+      <div class="link-group">
+        <label for="url3">Link 3 (https:// only)</label>
+        <input type="url" id="url3" placeholder="https://example.com/3" />
+        <input type="text" id="note3" placeholder="Link 3 Text / Note (Admin History only)" />
+      </div>
 
       <button id="saveBtn" type="button">Save Daily Task</button>
       <button id="logoutBtn" class="secondary" type="button">Logout</button>
@@ -129,6 +148,9 @@
     const url1El = document.getElementById("url1");
     const url2El = document.getElementById("url2");
     const url3El = document.getElementById("url3");
+    const note1El = document.getElementById("note1");
+    const note2El = document.getElementById("note2");
+    const note3El = document.getElementById("note3");
 
     function isValidHttpsUrl(raw) {
       try {
@@ -137,6 +159,14 @@
       } catch {
         return false;
       }
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
     function clearStatus() {
@@ -182,16 +212,27 @@
         historyListEl.innerHTML = "";
 
         for (const [dt, item] of entries) {
+          const rows = [
+            [1, item.url1, item.note1],
+            [2, item.url2, item.note2],
+            [3, item.url3, item.note3]
+          ]
+            .filter(([, u, n]) => u || n)
+            .map(([idx, u, n]) => {
+              const linkHtml = isValidHttpsUrl(u)
+                ? `<a href="${escapeHtml(u.trim())}" target="_blank" rel="noopener">Link ${idx}</a>`
+                : `<span>Link ${idx}</span>`;
+              const noteHtml = n ? `<span class="hist-note">— ${escapeHtml(n)}</span>` : "";
+              return `<div class="hist-row">${linkHtml}${noteHtml}</div>`;
+            })
+            .join("");
+
           const div = document.createElement("div");
           div.className = "hist-item";
           div.innerHTML = `
-            <div class="hist-date">${dt}</div>
-            <div class="hist-title">${item.title || ""}</div>
-            <div class="hist-links">
-              ${item.url1 ? `<a href="${item.url1}" target="_blank" rel="noopener">Link 1</a>` : ""}
-              ${item.url2 ? `<a href="${item.url2}" target="_blank" rel="noopener">Link 2</a>` : ""}
-              ${item.url3 ? `<a href="${item.url3}" target="_blank" rel="noopener">Link 3</a>` : ""}
-            </div>
+            <div class="hist-date">${escapeHtml(dt)}</div>
+            <div class="hist-title">${escapeHtml(item.title || "")}</div>
+            ${rows}
             <button type="button" class="small secondary">फॉर्ममध्ये लोड करा</button>
           `;
           div.querySelector("button").addEventListener("click", () => {
@@ -200,6 +241,9 @@
             url1El.value = item.url1 || "";
             url2El.value = item.url2 || "";
             url3El.value = item.url3 || "";
+            note1El.value = item.note1 || "";
+            note2El.value = item.note2 || "";
+            note3El.value = item.note3 || "";
             window.scrollTo({ top: 0, behavior: "smooth" });
           });
           historyListEl.appendChild(div);
@@ -271,6 +315,9 @@
       const url1 = url1El.value.trim();
       const url2 = url2El.value.trim();
       const url3 = url3El.value.trim();
+      const note1 = note1El.value.trim();
+      const note2 = note2El.value.trim();
+      const note3 = note3El.value.trim();
 
       if (!title || !date || !isValidHttpsUrl(url1)) {
         errEl.textContent = "Title, Date आणि किमान Link 1 (https://) भरा.";
@@ -290,23 +337,28 @@
         if (!user) throw new Error("आधी Login करा.");
         const idToken = await user.getIdToken(true);
 
-        const payload = { title, date, url1, url2, url3, updatedAt: Date.now() };
+        const updatedAt = Date.now();
+        // Users साठी फक्त लिंक्स (notes नाहीत)
+        const publicPayload = { title, date, url1, url2, url3, updatedAt };
+        // Admin history साठी लिंक्स + notes
+        const historyPayload = { ...publicPayload, note1, note2, note3 };
+
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 12000);
 
-        const putJson = (path) =>
+        const putJson = (path, bodyObj) =>
           fetch(`${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
+            body: JSON.stringify(bodyObj),
             cache: "no-store",
             signal: controller.signal
           });
 
         const [rCurrent, rHist, rWeekly] = await Promise.all([
-          putJson("current"),
-          putJson(`history/${encodeURIComponent(date)}`),
-          putJson(`weekly_history/${encodeURIComponent(date)}`)
+          putJson("current", publicPayload),
+          putJson(`history/${encodeURIComponent(date)}`, historyPayload),
+          putJson(`weekly_history/${encodeURIComponent(date)}`, publicPayload)
         ]);
         clearTimeout(timer);
 
