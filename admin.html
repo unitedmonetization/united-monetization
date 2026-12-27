@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>United Monetization DTH - Task Admin</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 480px;
+      margin: 28px auto;
+      padding: 16px;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .box {
+      background: #fff;
+      padding: 22px;
+      border-radius: 14px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+    }
+    label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
+    input, button {
+      width: 100%;
+      padding: 11px;
+      margin: 6px 0 8px;
+      box-sizing: border-box;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      font-size: 15px;
+      font-family: inherit;
+    }
+    button { background: #0f172a; color: #fff; border: 0; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #475569; }
+    button.small { width: auto; padding: 6px 10px; font-size: 13px; margin: 4px 4px 0 0; display: inline-block; }
+    .hidden { display: none; }
+    .msg { color: #15803d; font-weight: 600; margin-top: 10px; font-size: 14px; }
+    .err { color: #b91c1c; font-weight: 600; margin-top: 10px; font-size: 14px; word-break: break-word; }
+    .meta { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+    .history-box { margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 14px; }
+    .hist-item {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      background: #f8fafc;
+    }
+    .hist-date { font-weight: 700; font-size: 14px; }
+    .hist-title { font-size: 13px; color: #334155; margin: 3px 0; }
+    .hist-links a { font-size: 12px; color: #0f172a; margin-right: 10px; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>Daily Task Admin (DTH)</h2>
+
+    <div id="loginBox">
+      <label for="email">Admin Email</label>
+      <input type="email" id="email" value="united.monetization@gmail.com" />
+      <label for="password">Password</label>
+      <input type="password" id="password" placeholder="Password" />
+      <button id="loginBtn" type="button">Login</button>
+    </div>
+
+    <div id="panelBox" class="hidden">
+      <div id="activeUser" class="meta"></div>
+      <label for="title">Task Title</label>
+      <input type="text" id="title" placeholder="उदा. Day 1 Watch Task" />
+
+      <label for="date">Date</label>
+      <input type="date" id="date" />
+
+      <label for="url1">Link 1 (https:// only)</label>
+      <input type="url" id="url1" placeholder="https://example.com/1" />
+
+      <label for="url2">Link 2 (https:// only)</label>
+      <input type="url" id="url2" placeholder="https://example.com/2" />
+
+      <label for="url3">Link 3 (https:// only)</label>
+      <input type="url" id="url3" placeholder="https://example.com/3" />
+
+      <button id="saveBtn" type="button">Save Daily Task</button>
+      <button id="logoutBtn" class="secondary" type="button">Logout</button>
+
+      <div class="history-box">
+        <h3>संपूर्ण हिस्ट्री (Admin Only)</h3>
+        <div id="historyList" class="meta">लोड होत आहे...</div>
+      </div>
+    </div>
+
+    <div id="msg" class="msg"></div>
+    <div id="err" class="err"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyANLFfpXL-xKZA1IgpyMM7GcyBZ2RDYQXg",
+      authDomain: "united-monetization-dth.firebaseapp.com",
+      projectId: "united-monetization-dth",
+      storageBucket: "united-monetization-dth.firebasestorage.app",
+      messagingSenderId: "816839609735",
+      appId: "1:816839609735:web:10d70b56f5bde20b779722",
+      measurementId: "G-RWMQZJX6XF"
+    };
+
+    const BASE_URL =
+      "https://united-monetization-dth-default-rtdb.asia-southeast1.firebasedatabase.app/daily_links";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    const loginBox = document.getElementById("loginBox");
+    const panelBox = document.getElementById("panelBox");
+    const activeUser = document.getElementById("activeUser");
+    const msgEl = document.getElementById("msg");
+    const errEl = document.getElementById("err");
+    const historyListEl = document.getElementById("historyList");
+
+    const titleEl = document.getElementById("title");
+    const dateEl = document.getElementById("date");
+    const url1El = document.getElementById("url1");
+    const url2El = document.getElementById("url2");
+    const url3El = document.getElementById("url3");
+
+    function isValidHttpsUrl(raw) {
+      try {
+        const u = new URL(String(raw || "").trim());
+        return u.protocol === "https:" && Boolean(u.hostname);
+      } catch {
+        return false;
+      }
+    }
+
+    function clearStatus() {
+      msgEl.textContent = "";
+      errEl.textContent = "";
+    }
+
+    function cutoffDateStr(daysAgo = 7) {
+      const d = new Date();
+      d.setDate(d.getDate() - daysAgo);
+      return d.toISOString().slice(0, 10);
+    }
+
+    async function loadExistingTask() {
+      try {
+        const res = await fetch(`${BASE_URL}/current.json`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data) return;
+        titleEl.value = data.title || "";
+        dateEl.value = data.date || "";
+        url1El.value = data.url1 || "";
+        url2El.value = data.url2 || "";
+        url3El.value = data.url3 || "";
+      } catch {}
+    }
+
+    async function loadAdminHistory(user) {
+      try {
+        const idToken = await user.getIdToken();
+        const res = await fetch(
+          `${BASE_URL}/history.json?auth=${encodeURIComponent(idToken)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data) {
+          historyListEl.textContent = "अजून हिस्ट्री नाही.";
+          return;
+        }
+
+        const entries = Object.entries(data).sort((a, b) => b[0].localeCompare(a[0]));
+        historyListEl.innerHTML = "";
+
+        for (const [dt, item] of entries) {
+          const div = document.createElement("div");
+          div.className = "hist-item";
+          div.innerHTML = `
+            <div class="hist-date">${dt}</div>
+            <div class="hist-title">${item.title || ""}</div>
+            <div class="hist-links">
+              ${item.url1 ? `<a href="${item.url1}" target="_blank" rel="noopener">Link 1</a>` : ""}
+              ${item.url2 ? `<a href="${item.url2}" target="_blank" rel="noopener">Link 2</a>` : ""}
+              ${item.url3 ? `<a href="${item.url3}" target="_blank" rel="noopener">Link 3</a>` : ""}
+            </div>
+            <button type="button" class="small secondary">फॉर्ममध्ये लोड करा</button>
+          `;
+          div.querySelector("button").addEventListener("click", () => {
+            titleEl.value = item.title || "";
+            dateEl.value = item.date || dt;
+            url1El.value = item.url1 || "";
+            url2El.value = item.url2 || "";
+            url3El.value = item.url3 || "";
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          });
+          historyListEl.appendChild(div);
+        }
+      } catch (e) {
+        historyListEl.textContent = `हिस्ट्री लोड झाली नाही: ${e?.message || ""}`;
+      }
+    }
+
+    async function pruneOldWeeklyHistory(idToken) {
+      const cutoff = cutoffDateStr(7);
+      const res = await fetch(
+        `${BASE_URL}/weekly_history.json?auth=${encodeURIComponent(idToken)}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data) return;
+
+      const oldDates = Object.keys(data).filter((dt) => dt < cutoff);
+      await Promise.all(
+        oldDates.map((dt) =>
+          fetch(`${BASE_URL}/weekly_history/${encodeURIComponent(dt)}.json?auth=${encodeURIComponent(idToken)}`, {
+            method: "DELETE"
+          })
+        )
+      );
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      clearStatus();
+      const loggedIn = Boolean(user);
+      loginBox.classList.toggle("hidden", loggedIn);
+      panelBox.classList.toggle("hidden", !loggedIn);
+
+      if (loggedIn) {
+        activeUser.textContent = `Logged in: ${user.email}`;
+        await loadExistingTask();
+        await loadAdminHistory(user);
+      }
+    });
+
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      clearStatus();
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const btn = document.getElementById("loginBtn");
+      btn.disabled = true;
+      btn.textContent = "Logging in...";
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+      } catch (e) {
+        errEl.textContent = `${e?.code || "Error"}: ${e?.message || "Login failed."}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Login";
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+      clearStatus();
+      await signOut(auth);
+    });
+
+    document.getElementById("saveBtn").addEventListener("click", async () => {
+      clearStatus();
+      const title = titleEl.value.trim();
+      const date = dateEl.value;
+      const url1 = url1El.value.trim();
+      const url2 = url2El.value.trim();
+      const url3 = url3El.value.trim();
+
+      if (!title || !date || !isValidHttpsUrl(url1)) {
+        errEl.textContent = "Title, Date आणि किमान Link 1 (https://) भरा.";
+        return;
+      }
+      if ((url2 && !isValidHttpsUrl(url2)) || (url3 && !isValidHttpsUrl(url3))) {
+        errEl.textContent = "Link 2 किंवा Link 3 भरल्यास ती valid https:// असावी.";
+        return;
+      }
+
+      const btn = document.getElementById("saveBtn");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+
+      try {
+        const user = auth.currentUser;
+        if (!user) throw new Error("आधी Login करा.");
+        const idToken = await user.getIdToken(true);
+
+        const payload = { title, date, url1, url2, url3, updatedAt: Date.now() };
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+
+        const putJson = (path) =>
+          fetch(`${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            cache: "no-store",
+            signal: controller.signal
+          });
+
+        const [rCurrent, rHist, rWeekly] = await Promise.all([
+          putJson("current"),
+          putJson(`history/${encodeURIComponent(date)}`),
+          putJson(`weekly_history/${encodeURIComponent(date)}`)
+        ]);
+        clearTimeout(timer);
+
+        for (const r of [rCurrent, rHist, rWeekly]) {
+          if (!r.ok) {
+            const errJson = await r.json().catch(() => ({}));
+            throw new Error(errJson?.error || `HTTP ${r.status}`);
+          }
+        }
+
+        await pruneOldWeeklyHistory(idToken);
+        await loadAdminHistory(user);
+        msgEl.textContent = "आजचा टास्क आणि हिस्ट्री सेव्ह झाली!";
+      } catch (e) {
+        errEl.textContent =
+          e?.name === "AbortError" ? "Save timed out." : (e?.message || "Save करता आला नाही.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save Daily Task";
+      }
+    });
+  </script>
+</body>
+</html>
