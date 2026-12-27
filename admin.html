@@ -42,6 +42,7 @@
     .link-group input { margin-bottom: 6px; background: #fff; }
     button { background: #0f172a; color: #fff; border: 0; font-weight: 600; cursor: pointer; }
     button.secondary { background: #475569; }
+    button.danger { background: #b91c1c; }
     button.small { width: auto; padding: 6px 10px; font-size: 13px; margin: 6px 4px 0 0; display: inline-block; }
     .hidden { display: none; }
     .msg { color: #15803d; font-weight: 600; margin-top: 10px; font-size: 14px; }
@@ -192,10 +193,16 @@
 
     function normalizeDayMap(rawVal) {
       if (!rawVal || typeof rawVal !== "object") return [];
-      if (rawVal.title || rawVal.url1) {
-        return [["legacy", rawVal]];
+      const entries = [];
+      if (rawVal.title || rawVal.url1 || rawVal.url2 || rawVal.url3) {
+        entries.push(["legacy", rawVal]);
       }
-      return Object.entries(rawVal);
+      for (const [k, v] of Object.entries(rawVal)) {
+        if (v && typeof v === "object" && (v.title || v.url1 || v.url2 || v.url3)) {
+          entries.push([k, v]);
+        }
+      }
+      return entries;
     }
 
     async function loadExistingTask() {
@@ -210,6 +217,73 @@
         url2El.value = data.url2 || "";
         url3El.value = data.url3 || "";
       } catch {}
+    }
+
+    async function deleteTaskEntry(user, dt, entryKey, updatedAt) {
+      if (!confirm(`${dt} (${entryKey}) हा टास्क डिलीट करायचा आहे का?`)) return;
+
+      clearStatus();
+      try {
+        const idToken = await user.getIdToken(true);
+        const encDate = encodeURIComponent(dt);
+        const encKey = encodeURIComponent(entryKey);
+
+        const delPath = (path) =>
+          fetch(`${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`, {
+            method: "DELETE",
+            cache: "no-store"
+          });
+
+        const clearLegacyFields = (path) =>
+          fetch(`${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: null,
+              date: null,
+              timeLabel: null,
+              url1: null,
+              url2: null,
+              url3: null,
+              note1: null,
+              note2: null,
+              note3: null,
+              updatedAt: null
+            }),
+            cache: "no-store"
+          });
+
+        const requests =
+          entryKey === "legacy"
+            ? [clearLegacyFields(`history/${encDate}`), clearLegacyFields(`weekly_history/${encDate}`)]
+            : [
+                delPath(`history/${encDate}/${encKey}`),
+                delPath(`weekly_history/${encDate}/${encKey}`)
+              ];
+
+        const curRes = await fetch(`${BASE_URL}/current.json`, { cache: "no-store" });
+        const curData = curRes.ok ? await curRes.json() : null;
+        if (
+          curData &&
+          ((updatedAt && curData.updatedAt === updatedAt) ||
+            (entryKey === "legacy" && curData.date === dt && !curData.timeLabel))
+        ) {
+          requests.push(delPath("current"));
+        }
+
+        const results = await Promise.all(requests);
+        for (const r of results) {
+          if (!r.ok) {
+            const errJson = await r.json().catch(() => ({}));
+            throw new Error(errJson?.error || `HTTP ${r.status}`);
+          }
+        }
+
+        await loadAdminHistory(user);
+        msgEl.textContent = `${dt} मधील टास्क डिलीट झाला (तारीख/इतर टास्क सुरक्षित).`;
+      } catch (e) {
+        errEl.textContent = e?.message || "Delete करता आला नाही.";
+      }
     }
 
     async function loadAdminHistory(user) {
@@ -236,6 +310,11 @@
           (a, b) => (b.item.updatedAt || 0) - (a.item.updatedAt || 0) || b.dt.localeCompare(a.dt)
         );
 
+        if (!flat.length) {
+          historyListEl.textContent = "अजून हिस्ट्री नाही.";
+          return;
+        }
+
         historyListEl.innerHTML = "";
         for (const { dt, entryKey, item } of flat) {
           const timeLabel = item.timeLabel || formatTime(item.updatedAt) || entryKey;
@@ -260,9 +339,13 @@
             <div class="hist-date">${escapeHtml(dt)} • ${escapeHtml(timeLabel)}</div>
             <div class="hist-title">${escapeHtml(item.title || "")}</div>
             ${rows}
-            <button type="button" class="small secondary">फॉर्ममध्ये लोड करा</button>
           `;
-          div.querySelector("button").addEventListener("click", () => {
+
+          const loadBtn = document.createElement("button");
+          loadBtn.type = "button";
+          loadBtn.className = "small secondary";
+          loadBtn.textContent = "फॉर्ममध्ये लोड करा";
+          loadBtn.addEventListener("click", () => {
             titleEl.value = item.title || "";
             dateEl.value = item.date || dt;
             url1El.value = item.url1 || "";
@@ -273,6 +356,17 @@
             note3El.value = item.note3 || "";
             window.scrollTo({ top: 0, behavior: "smooth" });
           });
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "small danger";
+          delBtn.textContent = "Delete";
+          delBtn.addEventListener("click", () =>
+            deleteTaskEntry(user, dt, entryKey, item.updatedAt)
+          );
+
+          div.appendChild(loadBtn);
+          div.appendChild(delBtn);
           historyListEl.appendChild(div);
         }
       } catch (e) {
