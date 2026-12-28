@@ -205,18 +205,33 @@
 
       try {
         const idToken = await user.getIdToken(true);
-        const path = `clicks/${encodeURIComponent(dateStr)}/${encodeURIComponent(entryKey || "current")}/${encodeURIComponent(linkKey)}/${encodeURIComponent(user.uid)}`;
-        const url = `${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`;
+        const encUid = encodeURIComponent(user.uid);
+        const clickPath = `clicks/${encodeURIComponent(dateStr)}/${encodeURIComponent(entryKey || "current")}/${encodeURIComponent(linkKey)}/${encUid}`;
+        const clickUrl = `${BASE_URL}/${clickPath}.json?auth=${encodeURIComponent(idToken)}`;
 
-        const rGet = await fetch(url, { cache: "no-store" });
+        const rGet = await fetch(clickUrl, { cache: "no-store" });
         const prev = rGet.ok ? Number(await rGet.json()) || 0 : 0;
-        const rPut = await fetch(url, {
+        const rPut = await fetch(clickUrl, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(prev + 1),
           keepalive: true
         });
-        return rPut.ok;
+        if (!rPut.ok) return false;
+
+        const userUrl = `${BASE_URL}/users/${encUid}.json?auth=${encodeURIComponent(idToken)}`;
+        await fetch(userUrl, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: user.email || "",
+            emailVerified: true,
+            lastClickAt: Date.now()
+          }),
+          keepalive: true
+        }).catch(() => {});
+
+        return true;
       } catch {
         return false;
       }
