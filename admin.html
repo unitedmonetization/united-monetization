@@ -310,7 +310,7 @@
     let latestClicksData = null;
     let latestUsersData = null;
     let latestBlockedData = {};
-    let activeUserTab = "blocked"; // "blocked" | "all"
+    let activeUserTab = "blocked";
     let blockedDetailsOpen = false;
     let allUsersDetailsOpen = false;
 
@@ -378,11 +378,9 @@
 
     /**
      * रिपीट क्लिक्स न मोजता प्रत्येक युजरचे एकूण Unique Clicks मोजतो.
-     * clicks/{date}/{entryKey}/{linkKey}/{uid} = count
-     * प्रत्येक (date + entryKey + linkKey) साठी uid ने >= 1 क्लिक केले असल्यास 1 unique click मोजला जातो.
      */
     function computeUniqueClicksByUser(clicksData) {
-      const uniqueMap = {}; // uid -> uniqueCount
+      const uniqueMap = {};
       if (!clicksData || typeof clicksData !== "object") return uniqueMap;
 
       for (const [, dayObj] of Object.entries(clicksData)) {
@@ -571,11 +569,16 @@
       const entryObj = clicksData?.[dt]?.[entryKey] || {};
       return ["link1", "link2", "link3"].map((lk, idx) => {
         const usersMap = entryObj?.[lk] || {};
+        let totalClicks = 0;
         let uniqueUsers = 0;
         for (const cnt of Object.values(usersMap)) {
-          if (Number(cnt) > 0) uniqueUsers += 1;
+          const n = Number(cnt) || 0;
+          if (n > 0) {
+            totalClicks += n;
+            uniqueUsers += 1;
+          }
         }
-        return { linkKey: lk, label: `Link ${idx + 1}`, uniqueUsers };
+        return { linkKey: lk, label: `Link ${idx + 1}`, totalClicks, uniqueUsers };
       });
     }
 
@@ -603,12 +606,12 @@
       const ul = document.createElement("ul");
       ul.className = "link-details-list";
 
-      for (const [uid] of entries) {
+      for (const [uid, cnt] of entries) {
         const email = usersData?.[uid]?.email || uid;
         const isBlocked = Boolean(latestBlockedData?.[uid]);
 
         const li = document.createElement("li");
-        li.innerHTML = `${escapeHtml(email)} <span class="unique-pill">Unique ✓</span>${isBlocked ? `<span class="blocked-badge">Blocked</span>` : ""}`;
+        li.innerHTML = `${escapeHtml(email)} <strong>(${Number(cnt)} clicks)</strong>${isBlocked ? `<span class="blocked-badge">Blocked</span>` : ""}`;
 
         const btn = document.createElement("button");
         btn.type = "button";
@@ -817,14 +820,14 @@
         ].filter(([, , u, n]) => u || n);
 
         for (const [lk, idx, u, n] of linkRows) {
-          const stat = linkStatsMap[lk] || { uniqueUsers: 0 };
+          const stat = linkStatsMap[lk] || { totalClicks: 0, uniqueUsers: 0 };
           const rowDiv = document.createElement("div");
           rowDiv.className = "hist-row";
 
           const linkHtml = isValidHttpsUrl(u)
             ? `<a href="${escapeHtml(u.trim())}" target="_blank" rel="noopener">Link ${idx}</a>`
             : `<span>Link ${idx}</span>`;
-          const statHtml = `<span class="meta" style="margin:0 0 0 6px;">(${stat.uniqueUsers} unique users)</span>`;
+          const statHtml = `<span class="meta" style="margin:0 0 0 6px;">(${stat.totalClicks} clicks • ${stat.uniqueUsers} unique)</span>`;
           const noteHtml = n ? `<span class="hist-note">— ${escapeHtml(n)}</span>` : "";
           rowDiv.innerHTML = `${linkHtml}${statHtml}${noteHtml}`;
 
