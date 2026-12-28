@@ -304,10 +304,21 @@
 
     async function loadTask() {
       errEl.textContent = "";
+      const user = auth.currentUser;
+      if (!user) {
+        latestCurData = null;
+        latestWeekData = null;
+        renderTask(null);
+        renderWeekly(null);
+        return;
+      }
+
       try {
+        const idToken = await user.getIdToken();
+        const q = `?auth=${encodeURIComponent(idToken)}`;
         const [rCur, rWeek] = await Promise.all([
-          fetch(`${BASE_URL}/current.json`, { cache: "no-store" }),
-          fetch(`${BASE_URL}/weekly_history.json`, { cache: "no-store" })
+          fetch(`${BASE_URL}/current.json${q}`, { cache: "no-store" }),
+          fetch(`${BASE_URL}/weekly_history.json${q}`, { cache: "no-store" })
         ]);
         if (!rCur.ok) throw new Error(`HTTP ${rCur.status}`);
         latestCurData = await rCur.json();
@@ -329,11 +340,17 @@
       authBox.classList.toggle("hidden", loggedIn);
       taskBox.classList.toggle("hidden", !loggedIn);
 
-      if (loggedIn) {
-        userBar.textContent = `Logged in: ${user.email}`;
-        verifyBanner.classList.toggle("hidden", user.emailVerified);
-        await loadTask();
+      if (!loggedIn) {
+        latestCurData = null;
+        latestWeekData = null;
+        renderTask(null);
+        renderWeekly(null);
+        return;
       }
+
+      userBar.textContent = `Logged in: ${user.email}`;
+      verifyBanner.classList.toggle("hidden", user.emailVerified);
+      await loadTask();
     });
 
     document.getElementById("loginBtn").addEventListener("click", async () => {
