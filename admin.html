@@ -8,6 +8,7 @@
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 480px; margin: 28px auto; padding: 16px; background: #f8fafc; color: #0f172a; }
     .box { background: #fff; padding: 22px; border-radius: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08); }
     .brand-header { text-align: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; }
+    .brand-logo { width: 56px; height: 56px; object-fit: contain; border-radius: 12px; margin: 0 auto 8px; display: block; }
     .brand-title { margin: 0; font-size: 22px; font-weight: 800; color: #0f172a; }
     .brand-subtitle { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: #475569; }
     label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
@@ -47,6 +48,7 @@
 <body>
   <div class="box">
     <div class="brand-header">
+      <img src="./logo.png" alt="United Monetization Logo" class="brand-logo" />
       <h1 class="brand-title">United Monetization</h1>
       <div class="brand-subtitle">Daily Task Website</div>
     </div>
@@ -497,7 +499,7 @@
       const clicksData = latestClicksData || {};
       const usersData = latestUsersData || {};
 
-      if (!data) {
+      if (!data || typeof data !== "object") {
         historyListEl.textContent = "अजून हिस्ट्री नाही.";
         return;
       }
@@ -550,7 +552,10 @@
           const noteHtml = n ? `<span class="hist-note">— ${escapeHtml(n)}</span>` : "";
           rowDiv.innerHTML = `${linkHtml}${statHtml}${noteHtml}`;
 
-          rowDiv.appendChild(buildLinkUserDetails(clicksData, usersData, dt, entryKey, lk));
+          const detailsNode = buildLinkUserDetails(clicksData, usersData, dt, entryKey, lk);
+          if (detailsNode instanceof Node) {
+            rowDiv.appendChild(detailsNode);
+          }
           viewDiv.appendChild(rowDiv);
         }
 
@@ -633,6 +638,11 @@
     }
 
     async function loadAdminHistory(user) {
+      let histData = null;
+      let clicksData = {};
+      let usersData = {};
+      let blockedData = {};
+
       try {
         const idToken = await user.getIdToken();
         const [resHist, resClicks, resUsers, resBlocked] = await Promise.all([
@@ -643,15 +653,26 @@
         ]);
         if (!resHist.ok) throw new Error(`HTTP ${resHist.status}`);
 
-        latestHistData = await resHist.json();
-        latestClicksData = resClicks.ok ? await resClicks.json() : {};
-        latestUsersData = resUsers.ok ? await resUsers.json() : {};
-        latestBlockedData = resBlocked.ok ? (await resBlocked.json()) || {} : {};
-
-        renderBlockedUsers();
-        renderHistoryCards(user);
+        histData = await resHist.json();
+        clicksData = resClicks.ok ? await resClicks.json() : {};
+        usersData = resUsers.ok ? await resUsers.json() : {};
+        blockedData = resBlocked.ok ? (await resBlocked.json()) || {} : {};
       } catch (e) {
         historyListEl.textContent = `हिस्ट्री लोड झाली नाही: ${e?.message || ""}`;
+        return;
+      }
+
+      latestHistData = histData;
+      latestClicksData = clicksData;
+      latestUsersData = usersData;
+      latestBlockedData = blockedData;
+
+      renderBlockedUsers();
+
+      try {
+        renderHistoryCards(user);
+      } catch (e) {
+        historyListEl.textContent = `हिस्ट्री रेंडर झाली नाही: ${e?.message || ""}`;
       }
     }
 
