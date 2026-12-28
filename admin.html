@@ -342,11 +342,18 @@
     let latestClicksData = null;
     let latestUsersData = null;
     let latestBlockedData = {};
-    let latestUserStatusData = {};
+    let latestAdminMarksData = {};
     let activeUserTab = "blocked";
     let blockedDetailsOpen = false;
     let allUsersDetailsOpen = false;
     const busyMarkKeys = new Set();
+
+    function emailToMarkKey(email) {
+      return String(email || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "_");
+    }
 
     function isValidHttpsUrl(raw) {
       try {
@@ -434,28 +441,28 @@
       return statsMap;
     }
 
-    function collectAllUserRecords(usersData, blockedData, clicksData, statusData) {
+    function collectAllUserRecords(usersData, blockedData, clicksData, marksData) {
       const clicksMap = computeClicksByUser(clicksData);
       const uidSet = new Set([
         ...Object.keys(usersData || {}),
         ...Object.keys(blockedData || {}),
-        ...Object.keys(clicksMap),
-        ...Object.keys(statusData || {})
+        ...Object.keys(clicksMap)
       ]);
 
       const records = [];
       for (const uid of uidSet) {
         const uInfo = usersData?.[uid] || {};
         const bInfo = blockedData?.[uid] || {};
-        const sInfo = statusData?.[uid] || {};
-        const email = uInfo.email || bInfo.email || sInfo.email || uid;
+        const email = uInfo.email || bInfo.email || uid;
+        const markKey = emailToMarkKey(email);
+        const mInfo = marksData?.[markKey] || marksData?.[uid] || {};
         const isBlocked = Boolean(blockedData?.[uid]);
-        const isPublished = Boolean(sInfo.published);
-        const isMonetized = Boolean(sInfo.monetized);
+        const isPublished = Boolean(mInfo.published);
+        const isMonetized = Boolean(mInfo.monetized);
         const uniqueClicks = clicksMap[uid]?.uniqueClicks || 0;
         const totalClicks = clicksMap[uid]?.totalClicks || 0;
         const lastClickAt = Number(uInfo.lastClickAt) || 0;
-        records.push({ uid, email, isBlocked, isPublished, isMonetized, uniqueClicks, totalClicks, lastClickAt });
+        records.push({ uid, email, markKey, isBlocked, isPublished, isMonetized, uniqueClicks, totalClicks, lastClickAt });
       }
 
       records.sort((a, b) => b.uniqueClicks - a.uniqueClicks || b.totalClicks - a.totalClicks || a.email.localeCompare(b.email));
@@ -474,18 +481,19 @@
     }
 
     async function toggleUserMark(user, uid, email, fieldName) {
-      if (!user || !uid) return;
-      const lockKey = `${uid}:${fieldName}`;
+      if (!user || !email) return;
+      const markKey = emailToMarkKey(email);
+      const lockKey = `${markKey}:${fieldName}`;
       if (busyMarkKeys.has(lockKey)) return;
 
       clearStatus();
-      const prevStatus = latestUserStatusData[uid]
-        ? { ...latestUserStatusData[uid] }
-        : { published: false, monetized: false, email: email || "" };
+      const prevStatus = latestAdminMarksData[markKey]
+        ? { ...latestAdminMarksData[markKey] }
+        : { published: false, monetized: false, email };
       const nextVal = !Boolean(prevStatus[fieldName]);
 
-      latestUserStatusData[uid] = {
-        email: email || prevStatus.email || "",
+      latestAdminMarksData[markKey] = {
+        email,
         published: fieldName === "published" ? nextVal : Boolean(prevStatus.published),
         monetized: fieldName === "monetized" ? nextVal : Boolean(prevStatus.monetized),
         updatedAt: Date.now()
@@ -495,22 +503,23 @@
 
       try {
         const idToken = await user.getIdToken(true);
-        const encUid = encodeURIComponent(uid);
-        const res = await fetch(`${BASE_URL}/user_status/${encUid}.json?auth=${encodeURIComponent(idToken)}`, {
+        const res = await fetch(`${BASE_URL}/admin_marks/${encodeURIComponent(markKey)}.json?auth=${encodeURIComponent(idToken)}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(latestUserStatusData[uid]),
+          body: JSON.stringify(latestAdminMarksData[markKey]),
           cache: "no-store"
         });
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}));
           throw new Error(errJson?.error || `Permission/HTTP ${res.status}`);
         }
+        const savedObj = await res.json().catch(() => latestAdminMarksData[markKey]);
+        latestAdminMarksData[markKey] = savedObj || latestAdminMarksData[markKey];
 
         const label = fieldName === "published" ? "Published" : "Monetized";
         msgEl.textContent = `${email} — ${label} ${nextVal ? "Active" : "Inactive"} केले.`;
       } catch (e) {
-        latestUserStatusData[uid] = prevStatus;
+        latestAdminMarksData[markKey] = prevStatus;
         errEl.textContent = e?.message || "मार्किंग अपडेट करता आला नाही.";
       } finally {
         busyMarkKeys.delete(lockKey);
@@ -525,7 +534,7 @@
       btn.className = `mark-box ${activeClass} ${isActive ? "is-active" : ""}`;
       btn.dataset.active = String(isActive);
       btn.setAttribute("aria-pressed", String(isActive));
-      btn.disabled = busyMarkKeys.has(`${rec.uid}:${fieldName}`);
+      btn.disabled = busyMarkKeys.has(`${rec.markKey}:${fieldName}`);
       btn.textContent = isActive ? `✓ ${label}` : label;
       btn.addEventListener("click", (e) => {
         e.preventDefault();
@@ -617,7 +626,7 @@
         latestUsersData || {},
         latestBlockedData || {},
         latestClicksData || {},
-        latestUserStatusData || {}
+        latestAdminMarksData || {}
       );
       const blockedRecords = allRecords.filter((r) => r.isBlocked);
       const pubCount = allRecords.filter((r) => r.isPublished).length;
@@ -1039,16 +1048,16 @@
       let clicksData = {};
       let usersData = {};
       let blockedData = {};
-      let statusData = {};
+      let marksData = {};
 
       try {
         const idToken = await user.getIdToken();
-        const [resHist, resClicks, resUsers, resBlocked, resStatus] = await Promise.all([
+        const [resHist, resClicks, resUsers, resBlocked, resMarks] = await Promise.all([
           fetch(`${BASE_URL}/history.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/clicks.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/blocked_users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
-          fetch(`${BASE_URL}/user_status.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" })
+          fetch(`${BASE_URL}/admin_marks.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" })
         ]);
         if (!resHist.ok) throw new Error(`HTTP ${resHist.status}`);
 
@@ -1056,7 +1065,7 @@
         clicksData = resClicks.ok ? await resClicks.json() : {};
         usersData = resUsers.ok ? await resUsers.json() : {};
         blockedData = resBlocked.ok ? (await resBlocked.json()) || {} : {};
-        statusData = resStatus.ok ? (await resStatus.json()) || {} : {};
+        marksData = resMarks.ok ? (await resMarks.json()) || {} : {};
       } catch (e) {
         historyListEl.textContent = `हिस्ट्री लोड झाली नाही: ${e?.message || ""}`;
         return;
@@ -1066,7 +1075,7 @@
       latestClicksData = clicksData;
       latestUsersData = usersData;
       latestBlockedData = blockedData;
-      latestUserStatusData = statusData;
+      latestAdminMarksData = marksData;
 
       renderUserTabs();
 
