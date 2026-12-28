@@ -173,29 +173,25 @@
 
     function summarizeEntryClicks(clicksData, dt, entryKey) {
       const entryObj = clicksData?.[dt]?.[entryKey] || {};
-      const allUsers = new Set();
-      let totalClicks = 0;
-      const perLink = ["link1", "link2", "link3"].map((lk, i) => {
+      return ["link1", "link2", "link3"].map((lk, idx) => {
         const usersMap = entryObj?.[lk] || {};
-        let sum = 0;
-        let uCount = 0;
-        for (const [uid, cnt] of Object.entries(usersMap)) {
+        let clicks = 0;
+        let users = 0;
+        for (const cnt of Object.values(usersMap)) {
           const n = Number(cnt) || 0;
           if (n > 0) {
-            sum += n;
-            uCount += 1;
-            allUsers.add(uid);
+            clicks += n;
+            users += 1;
           }
         }
-        totalClicks += sum;
-        return `L${i + 1}: ${sum} (${uCount}u)`;
+        return { linkKey: lk, label: `Link ${idx + 1}`, clicks, users };
       });
-      return { totalClicks, uniqueUsers: allUsers.size, breakdown: perLink.join(" • ") };
     }
 
-    async function loadExistingTask() {
+    async function loadExistingTask(user) {
       try {
-        const res = await fetch(`${BASE_URL}/current.json`, { cache: "no-store" });
+        const idToken = await user.getIdToken();
+        const res = await fetch(`${BASE_URL}/current.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
         if (!data) return;
@@ -260,7 +256,7 @@
           requests.push(sendJson(`weekly_history/${encTargetDate}/${encKey}`, "PUT", publicPayload));
         }
 
-        const curRes = await fetch(`${BASE_URL}/current.json`, { cache: "no-store" });
+        const curRes = await fetch(`${BASE_URL}/current.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" });
         const curData = curRes.ok ? await curRes.json() : null;
         const shouldUpdateCurrent =
           curData &&
@@ -316,7 +312,7 @@
             ? [clearLegacyFields(`history/${encDate}`), clearLegacyFields(`weekly_history/${encDate}`)]
             : [delPath(`history/${encDate}/${encKey}`), delPath(`weekly_history/${encDate}/${encKey}`)];
 
-        const curRes = await fetch(`${BASE_URL}/current.json`, { cache: "no-store" });
+        const curRes = await fetch(`${BASE_URL}/current.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" });
         const curData = curRes.ok ? await curRes.json() : null;
         if (curData && ((updatedAt && curData.updatedAt === updatedAt) || (entryKey === "legacy" && curData.date === dt && !curData.timeLabel))) {
           requests.push(delPath("current"));
@@ -370,16 +366,23 @@
         for (const { dt, entryKey, item } of flat) {
           const timeLabel = item.timeLabel || formatTime(item.updatedAt) || entryKey;
           const editedBadge = item.edited ? `<span class="edited-badge">Edited</span>` : "";
-          const stats = summarizeEntryClicks(clicksData, dt, entryKey);
+          const linkStats = summarizeEntryClicks(clicksData, dt, entryKey);
+          const linkStatsMap = Object.fromEntries(linkStats.map((s) => [s.linkKey, s]));
 
-          const rows = [[1, item.url1, item.note1], [2, item.url2, item.note2], [3, item.url3, item.note3]]
-            .filter(([, u, n]) => u || n)
-            .map(([idx, u, n]) => {
+          const rows = [
+            ["link1", 1, item.url1, item.note1],
+            ["link2", 2, item.url2, item.note2],
+            ["link3", 3, item.url3, item.note3]
+          ]
+            .filter(([, , u, n]) => u || n)
+            .map(([lk, idx, u, n]) => {
+              const stat = linkStatsMap[lk] || { clicks: 0, users: 0 };
               const linkHtml = isValidHttpsUrl(u)
                 ? `<a href="${escapeHtml(u.trim())}" target="_blank" rel="noopener">Link ${idx}</a>`
                 : `<span>Link ${idx}</span>`;
+              const statHtml = `<span class="meta" style="margin:0 0 0 6px;">(${stat.clicks} clicks • ${stat.users} users)</span>`;
               const noteHtml = n ? `<span class="hist-note">— ${escapeHtml(n)}</span>` : "";
-              return `<div class="hist-row">${linkHtml}${noteHtml}</div>`;
+              return `<div class="hist-row">${linkHtml}${statHtml}${noteHtml}</div>`;
             })
             .join("");
 
@@ -390,7 +393,6 @@
           viewDiv.innerHTML = `
             <div class="hist-date">${escapeHtml(dt)} • ${escapeHtml(timeLabel)}${editedBadge}</div>
             <div class="hist-title">${escapeHtml(item.title || "")}</div>
-            <div class="meta" style="margin:4px 0 6px;">Clicks: <strong>${stats.totalClicks}</strong> • Users: <strong>${stats.uniqueUsers}</strong> (${escapeHtml(stats.breakdown)})</div>
             ${rows}
           `;
 
@@ -497,7 +499,7 @@
       if (loggedIn) {
         activeUser.textContent = `Logged in: ${user.email}`;
         if (!dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
-        await loadExistingTask();
+        await loadExistingTask(user);
         await loadAdminHistory(user);
       }
     });
