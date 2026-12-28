@@ -20,12 +20,15 @@
     button.danger { background: #b91c1c; }
     button.success { background: #15803d; }
     button.small { width: auto; padding: 6px 10px; font-size: 13px; margin: 6px 4px 0 0; display: inline-block; }
+    button.mini { width: auto; padding: 2px 7px; font-size: 11px; margin: 0 0 0 6px; display: inline-block; border-radius: 5px; }
     .hidden { display: none; }
     .msg { color: #15803d; font-weight: 600; margin-top: 10px; font-size: 14px; }
     .err { color: #b91c1c; font-weight: 600; margin-top: 10px; font-size: 14px; word-break: break-word; }
     .meta { font-size: 12px; color: #64748b; margin-bottom: 8px; }
     .edited-badge { background: #fef3c7; color: #92400e; font-size: 11px; padding: 2px 6px; border-radius: 6px; margin-left: 6px; font-weight: 600; }
-    .history-box { margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 14px; }
+    .blocked-badge { background: #fee2e2; color: #991b1b; font-size: 11px; padding: 1px 6px; border-radius: 5px; margin-left: 5px; font-weight: 600; }
+    .section-box { margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 14px; }
+    .blocked-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid #fecaca; background: #fef2f2; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; word-break: break-all; }
     .hist-item { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: #f8fafc; }
     .hist-date { font-weight: 700; font-size: 14px; }
     .hist-title { font-size: 13px; color: #334155; margin: 3px 0 6px; }
@@ -34,7 +37,7 @@
     .link-details { margin: 2px 0 6px 6px; font-size: 12px; color: #475569; }
     .link-details summary { cursor: pointer; font-weight: 600; color: #334155; display: inline-block; }
     .link-details-list { margin: 4px 0 0 14px; padding: 0; color: #0f172a; }
-    .link-details-list li { margin: 2px 0; word-break: break-all; }
+    .link-details-list li { margin: 4px 0; word-break: break-all; }
     .inline-edit-box { margin-top: 10px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #cbd5e1; }
     .inline-edit-box label { font-size: 12px; margin-top: 6px; }
     .inline-edit-box input { padding: 8px; font-size: 13px; margin: 4px 0 6px; }
@@ -88,7 +91,12 @@
       <button id="saveBtn" type="button">Publish Task (Timestamp)</button>
       <button id="logoutBtn" class="secondary" type="button">Logout</button>
 
-      <div class="history-box">
+      <div class="section-box">
+        <h3>Blocked Users</h3>
+        <div id="blockedList" class="meta">लोड होत आहे...</div>
+      </div>
+
+      <div class="section-box">
         <h3>संपूर्ण हिस्ट्री (Admin Only)</h3>
         <div id="historyList" class="meta">लोड होत आहे...</div>
       </div>
@@ -129,6 +137,7 @@
     const saveBtn = document.getElementById("saveBtn");
     const msgEl = document.getElementById("msg");
     const errEl = document.getElementById("err");
+    const blockedListEl = document.getElementById("blockedList");
     const historyListEl = document.getElementById("historyList");
 
     const titleEl = document.getElementById("title");
@@ -139,6 +148,11 @@
     const note1El = document.getElementById("note1");
     const note2El = document.getElementById("note2");
     const note3El = document.getElementById("note3");
+
+    let latestHistData = null;
+    let latestClicksData = null;
+    let latestUsersData = null;
+    let latestBlockedData = {};
 
     function isValidHttpsUrl(raw) {
       try {
@@ -219,26 +233,113 @@
       });
     }
 
+    function renderBlockedUsers() {
+      const entries = Object.entries(latestBlockedData || {});
+      if (!entries.length) {
+        blockedListEl.textContent = "कोणताही युजर ब्लॉक नाही.";
+        return;
+      }
+
+      blockedListEl.innerHTML = "";
+      for (const [uid, info] of entries) {
+        const email = info?.email || latestUsersData?.[uid]?.email || uid;
+        const row = document.createElement("div");
+        row.className = "blocked-item";
+
+        const text = document.createElement("div");
+        text.innerHTML = `<strong>${escapeHtml(email)}</strong><div class="meta" style="margin:2px 0 0;">UID: ${escapeHtml(uid)}</div>`;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "small success";
+        btn.style.margin = "0";
+        btn.textContent = "Unblock";
+        btn.addEventListener("click", () => toggleBlockUser(auth.currentUser, uid, email, false));
+
+        row.appendChild(text);
+        row.appendChild(btn);
+        blockedListEl.appendChild(row);
+      }
+    }
+
+    async function toggleBlockUser(user, uid, email, shouldBlock) {
+      if (!user || !uid) return;
+      const actionLabel = shouldBlock ? "ब्लॉक" : "अनलॉक";
+      if (!confirm(`${email} (${uid}) ला ${actionLabel} करायचे आहे का?`)) return;
+
+      clearStatus();
+      try {
+        const idToken = await user.getIdToken(true);
+        const encUid = encodeURIComponent(uid);
+        const url = `${BASE_URL}/blocked_users/${encUid}.json?auth=${encodeURIComponent(idToken)}`;
+
+        const res = shouldBlock
+          ? await fetch(url, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email: email || "", blockedAt: Date.now() }),
+              cache: "no-store"
+            })
+          : await fetch(url, { method: "DELETE", cache: "no-store" });
+
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson?.error || `HTTP ${res.status}`);
+        }
+
+        if (shouldBlock) {
+          latestBlockedData[uid] = { email: email || "", blockedAt: Date.now() };
+        } else {
+          delete latestBlockedData[uid];
+        }
+
+        renderBlockedUsers();
+        renderHistoryCards(user);
+        msgEl.textContent = `${email} ${shouldBlock ? "ब्लॉक" : "अनलॉक"} झाला.`;
+      } catch (e) {
+        errEl.textContent = e?.message || `${actionLabel} करता आला नाही.`;
+      }
+    }
+
     function buildLinkUserDetails(clicksData, usersData, dt, entryKey, linkKey) {
       const usersMap = clicksData?.[dt]?.[entryKey]?.[linkKey] || {};
       const entries = Object.entries(usersMap)
         .filter(([, cnt]) => Number(cnt) > 0)
-        .sort((a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0))
-        .map(([uid, cnt]) => {
-          const email = usersData?.[uid]?.email || uid;
-          return `<li>${escapeHtml(email)} <strong>(${Number(cnt)})</strong></li>`;
-        });
+        .sort((a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0));
 
       if (!entries.length) {
         return `<details class="link-details"><summary>Details</summary><div class="link-details-list">अजून कोणीही क्लिक केले नाही.</div></details>`;
       }
 
-      return `
-        <details class="link-details">
-          <summary>Details</summary>
-          <ul class="link-details-list">${entries.join("")}</ul>
-        </details>
-      `;
+      const details = document.createElement("details");
+      details.className = "link-details";
+
+      const summary = document.createElement("summary");
+      summary.textContent = "Details";
+      details.appendChild(summary);
+
+      const ul = document.createElement("ul");
+      ul.className = "link-details-list";
+
+      for (const [uid, cnt] of entries) {
+        const email = usersData?.[uid]?.email || uid;
+        const isBlocked = Boolean(latestBlockedData?.[uid]);
+
+        const li = document.createElement("li");
+        li.innerHTML = `${escapeHtml(email)} <strong>(${Number(cnt)})</strong>${isBlocked ? `<span class="blocked-badge">Blocked</span>` : ""}`;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `mini ${isBlocked ? "success" : "danger"}`;
+        btn.textContent = isBlocked ? "Unblock" : "Block";
+        btn.addEventListener("click", () => toggleBlockUser(auth.currentUser, uid, email, !isBlocked));
+
+        li.appendChild(btn);
+        ul.appendChild(li);
+      }
+
+      details.appendChild(ul);
+      return details;
     }
 
     async function loadExistingTask(user) {
@@ -387,149 +488,164 @@
       }
     }
 
+    function renderHistoryCards(user) {
+      const data = latestHistData;
+      const clicksData = latestClicksData || {};
+      const usersData = latestUsersData || {};
+
+      if (!data) {
+        historyListEl.textContent = "अजून हिस्ट्री नाही.";
+        return;
+      }
+
+      const flat = [];
+      for (const [dt, dayObj] of Object.entries(data)) {
+        for (const [entryKey, item] of normalizeDayMap(dayObj)) {
+          flat.push({ dt, entryKey, item: item || {} });
+        }
+      }
+      flat.sort((a, b) => (b.item.updatedAt || 0) - (a.item.updatedAt || 0) || b.dt.localeCompare(a.dt));
+
+      if (!flat.length) {
+        historyListEl.textContent = "अजून हिस्ट्री नाही.";
+        return;
+      }
+
+      historyListEl.innerHTML = "";
+      for (const { dt, entryKey, item } of flat) {
+        const dtLabel = item.dateLabel || formatDateLabel(item.date || dt);
+        const timeLabel = item.timeLabel || formatTime(item.updatedAt) || entryKey;
+        const editedBadge = item.edited ? `<span class="edited-badge">Edited</span>` : "";
+        const linkStats = summarizeEntryClicks(clicksData, dt, entryKey);
+        const linkStatsMap = Object.fromEntries(linkStats.map((s) => [s.linkKey, s]));
+
+        const div = document.createElement("div");
+        div.className = "hist-item";
+
+        const viewDiv = document.createElement("div");
+        viewDiv.innerHTML = `
+          <div class="hist-date">${escapeHtml(dtLabel)} • ${escapeHtml(timeLabel)}${editedBadge}</div>
+          <div class="hist-title">${escapeHtml(item.title || "")}</div>
+        `;
+
+        const linkRows = [
+          ["link1", 1, item.url1, item.note1],
+          ["link2", 2, item.url2, item.note2],
+          ["link3", 3, item.url3, item.note3]
+        ].filter(([, , u, n]) => u || n);
+
+        for (const [lk, idx, u, n] of linkRows) {
+          const stat = linkStatsMap[lk] || { clicks: 0, users: 0 };
+          const rowDiv = document.createElement("div");
+          rowDiv.className = "hist-row";
+
+          const linkHtml = isValidHttpsUrl(u)
+            ? `<a href="${escapeHtml(u.trim())}" target="_blank" rel="noopener">Link ${idx}</a>`
+            : `<span>Link ${idx}</span>`;
+          const statHtml = `<span class="meta" style="margin:0 0 0 6px;">(${stat.clicks} clicks • ${stat.users} users)</span>`;
+          const noteHtml = n ? `<span class="hist-note">— ${escapeHtml(n)}</span>` : "";
+          rowDiv.innerHTML = `${linkHtml}${statHtml}${noteHtml}`;
+
+          rowDiv.appendChild(buildLinkUserDetails(clicksData, usersData, dt, entryKey, lk));
+          viewDiv.appendChild(rowDiv);
+        }
+
+        const btnRow = document.createElement("div");
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "small secondary";
+        editBtn.textContent = "Edit";
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "small danger";
+        delBtn.textContent = "Delete";
+        delBtn.addEventListener("click", () => deleteTaskEntry(user, dt, entryKey, item.updatedAt));
+
+        btnRow.appendChild(editBtn);
+        btnRow.appendChild(delBtn);
+
+        const editBox = document.createElement("div");
+        editBox.className = "inline-edit-box hidden";
+        editBox.innerHTML = `
+          <label>Task Title</label>
+          <input type="text" data-field="title" value="${escapeHtml(item.title || "")}" />
+          <label>Date</label>
+          <input type="date" data-field="date" value="${escapeHtml(item.date || dt)}" />
+          <label>Link 1 & Note</label>
+          <input type="url" data-field="url1" value="${escapeHtml(item.url1 || "")}" placeholder="https://..." />
+          <input type="text" data-field="note1" value="${escapeHtml(item.note1 || "")}" placeholder="Admin note 1" />
+          <label>Link 2 & Note</label>
+          <input type="url" data-field="url2" value="${escapeHtml(item.url2 || "")}" placeholder="https://..." />
+          <input type="text" data-field="note2" value="${escapeHtml(item.note2 || "")}" placeholder="Admin note 2" />
+          <label>Link 3 & Note</label>
+          <input type="url" data-field="url3" value="${escapeHtml(item.url3 || "")}" placeholder="https://..." />
+          <input type="text" data-field="note3" value="${escapeHtml(item.note3 || "")}" placeholder="Admin note 3" />
+          <div class="inline-err" data-field="err"></div>
+        `;
+
+        const saveInlineBtn = document.createElement("button");
+        saveInlineBtn.type = "button";
+        saveInlineBtn.className = "small success";
+        saveInlineBtn.textContent = "Save Changes";
+
+        const cancelInlineBtn = document.createElement("button");
+        cancelInlineBtn.type = "button";
+        cancelInlineBtn.className = "small secondary";
+        cancelInlineBtn.textContent = "Cancel";
+
+        const inlineForm = {
+          title: editBox.querySelector('[data-field="title"]'),
+          date: editBox.querySelector('[data-field="date"]'),
+          url1: editBox.querySelector('[data-field="url1"]'),
+          url2: editBox.querySelector('[data-field="url2"]'),
+          url3: editBox.querySelector('[data-field="url3"]'),
+          note1: editBox.querySelector('[data-field="note1"]'),
+          note2: editBox.querySelector('[data-field="note2"]'),
+          note3: editBox.querySelector('[data-field="note3"]')
+        };
+        const inlineErrEl = editBox.querySelector('[data-field="err"]');
+
+        editBtn.addEventListener("click", () => {
+          editBox.classList.toggle("hidden");
+          inlineErrEl.textContent = "";
+        });
+        cancelInlineBtn.addEventListener("click", () => {
+          editBox.classList.add("hidden");
+          inlineErrEl.textContent = "";
+        });
+        saveInlineBtn.addEventListener("click", () =>
+          saveInlineEdit(user, dt, entryKey, item, timeLabel, inlineForm, inlineErrEl, saveInlineBtn)
+        );
+
+        editBox.appendChild(saveInlineBtn);
+        editBox.appendChild(cancelInlineBtn);
+
+        div.appendChild(viewDiv);
+        div.appendChild(btnRow);
+        div.appendChild(editBox);
+        historyListEl.appendChild(div);
+      }
+    }
+
     async function loadAdminHistory(user) {
       try {
         const idToken = await user.getIdToken();
-        const [resHist, resClicks, resUsers] = await Promise.all([
+        const [resHist, resClicks, resUsers, resBlocked] = await Promise.all([
           fetch(`${BASE_URL}/history.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/clicks.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
-          fetch(`${BASE_URL}/users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" })
+          fetch(`${BASE_URL}/users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
+          fetch(`${BASE_URL}/blocked_users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" })
         ]);
         if (!resHist.ok) throw new Error(`HTTP ${resHist.status}`);
-        const data = await resHist.json();
-        const clicksData = resClicks.ok ? await resClicks.json() : {};
-        const usersData = resUsers.ok ? await resUsers.json() : {};
 
-        if (!data) {
-          historyListEl.textContent = "अजून हिस्ट्री नाही.";
-          return;
-        }
+        latestHistData = await resHist.json();
+        latestClicksData = resClicks.ok ? await resClicks.json() : {};
+        latestUsersData = resUsers.ok ? await resUsers.json() : {};
+        latestBlockedData = resBlocked.ok ? (await resBlocked.json()) || {} : {};
 
-        const flat = [];
-        for (const [dt, dayObj] of Object.entries(data)) {
-          for (const [entryKey, item] of normalizeDayMap(dayObj)) {
-            flat.push({ dt, entryKey, item: item || {} });
-          }
-        }
-        flat.sort((a, b) => (b.item.updatedAt || 0) - (a.item.updatedAt || 0) || b.dt.localeCompare(a.dt));
-
-        if (!flat.length) {
-          historyListEl.textContent = "अजून हिस्ट्री नाही.";
-          return;
-        }
-
-        historyListEl.innerHTML = "";
-        for (const { dt, entryKey, item } of flat) {
-          const dtLabel = item.dateLabel || formatDateLabel(item.date || dt);
-          const timeLabel = item.timeLabel || formatTime(item.updatedAt) || entryKey;
-          const editedBadge = item.edited ? `<span class="edited-badge">Edited</span>` : "";
-          const linkStats = summarizeEntryClicks(clicksData, dt, entryKey);
-          const linkStatsMap = Object.fromEntries(linkStats.map((s) => [s.linkKey, s]));
-
-          const rows = [
-            ["link1", 1, item.url1, item.note1],
-            ["link2", 2, item.url2, item.note2],
-            ["link3", 3, item.url3, item.note3]
-          ]
-            .filter(([, , u, n]) => u || n)
-            .map(([lk, idx, u, n]) => {
-              const stat = linkStatsMap[lk] || { clicks: 0, users: 0 };
-              const linkHtml = isValidHttpsUrl(u)
-                ? `<a href="${escapeHtml(u.trim())}" target="_blank" rel="noopener">Link ${idx}</a>`
-                : `<span>Link ${idx}</span>`;
-              const statHtml = `<span class="meta" style="margin:0 0 0 6px;">(${stat.clicks} clicks • ${stat.users} users)</span>`;
-              const noteHtml = n ? `<span class="hist-note">— ${escapeHtml(n)}</span>` : "";
-              const detailsHtml = buildLinkUserDetails(clicksData, usersData, dt, entryKey, lk);
-              return `<div class="hist-row">${linkHtml}${statHtml}${noteHtml}${detailsHtml}</div>`;
-            })
-            .join("");
-
-          const div = document.createElement("div");
-          div.className = "hist-item";
-
-          const viewDiv = document.createElement("div");
-          viewDiv.innerHTML = `
-            <div class="hist-date">${escapeHtml(dtLabel)} • ${escapeHtml(timeLabel)}${editedBadge}</div>
-            <div class="hist-title">${escapeHtml(item.title || "")}</div>
-            ${rows}
-          `;
-
-          const btnRow = document.createElement("div");
-          const editBtn = document.createElement("button");
-          editBtn.type = "button";
-          editBtn.className = "small secondary";
-          editBtn.textContent = "Edit";
-
-          const delBtn = document.createElement("button");
-          delBtn.type = "button";
-          delBtn.className = "small danger";
-          delBtn.textContent = "Delete";
-          delBtn.addEventListener("click", () => deleteTaskEntry(user, dt, entryKey, item.updatedAt));
-
-          btnRow.appendChild(editBtn);
-          btnRow.appendChild(delBtn);
-
-          const editBox = document.createElement("div");
-          editBox.className = "inline-edit-box hidden";
-          editBox.innerHTML = `
-            <label>Task Title</label>
-            <input type="text" data-field="title" value="${escapeHtml(item.title || "")}" />
-            <label>Date</label>
-            <input type="date" data-field="date" value="${escapeHtml(item.date || dt)}" />
-            <label>Link 1 & Note</label>
-            <input type="url" data-field="url1" value="${escapeHtml(item.url1 || "")}" placeholder="https://..." />
-            <input type="text" data-field="note1" value="${escapeHtml(item.note1 || "")}" placeholder="Admin note 1" />
-            <label>Link 2 & Note</label>
-            <input type="url" data-field="url2" value="${escapeHtml(item.url2 || "")}" placeholder="https://..." />
-            <input type="text" data-field="note2" value="${escapeHtml(item.note2 || "")}" placeholder="Admin note 2" />
-            <label>Link 3 & Note</label>
-            <input type="url" data-field="url3" value="${escapeHtml(item.url3 || "")}" placeholder="https://..." />
-            <input type="text" data-field="note3" value="${escapeHtml(item.note3 || "")}" placeholder="Admin note 3" />
-            <div class="inline-err" data-field="err"></div>
-          `;
-
-          const saveInlineBtn = document.createElement("button");
-          saveInlineBtn.type = "button";
-          saveInlineBtn.className = "small success";
-          saveInlineBtn.textContent = "Save Changes";
-
-          const cancelInlineBtn = document.createElement("button");
-          cancelInlineBtn.type = "button";
-          cancelInlineBtn.className = "small secondary";
-          cancelInlineBtn.textContent = "Cancel";
-
-          const inlineForm = {
-            title: editBox.querySelector('[data-field="title"]'),
-            date: editBox.querySelector('[data-field="date"]'),
-            url1: editBox.querySelector('[data-field="url1"]'),
-            url2: editBox.querySelector('[data-field="url2"]'),
-            url3: editBox.querySelector('[data-field="url3"]'),
-            note1: editBox.querySelector('[data-field="note1"]'),
-            note2: editBox.querySelector('[data-field="note2"]'),
-            note3: editBox.querySelector('[data-field="note3"]')
-          };
-          const inlineErrEl = editBox.querySelector('[data-field="err"]');
-
-          editBtn.addEventListener("click", () => {
-            editBox.classList.toggle("hidden");
-            inlineErrEl.textContent = "";
-          });
-          cancelInlineBtn.addEventListener("click", () => {
-            editBox.classList.add("hidden");
-            inlineErrEl.textContent = "";
-          });
-          saveInlineBtn.addEventListener("click", () =>
-            saveInlineEdit(user, dt, entryKey, item, timeLabel, inlineForm, inlineErrEl, saveInlineBtn)
-          );
-
-          editBox.appendChild(saveInlineBtn);
-          editBox.appendChild(cancelInlineBtn);
-
-          div.appendChild(viewDiv);
-          div.appendChild(btnRow);
-          div.appendChild(editBox);
-          historyListEl.appendChild(div);
-        }
+        renderBlockedUsers();
+        renderHistoryCards(user);
       } catch (e) {
         historyListEl.textContent = `हिस्ट्री लोड झाली नाही: ${e?.message || ""}`;
       }
