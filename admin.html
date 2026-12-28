@@ -79,13 +79,37 @@
     button.danger { background: #991b1b; border-color: rgba(248, 113, 113, 0.5); box-shadow: none; }
     button.success { background: #166534; border-color: rgba(74, 222, 128, 0.5); box-shadow: none; }
     button.small { width: auto; padding: 6px 10px; font-size: 13px; margin: 6px 4px 0 0; display: inline-block; border-radius: 8px; }
-    button.mini { width: auto; padding: 2px 7px; font-size: 11px; margin: 0 0 0 6px; display: inline-block; border-radius: 6px; }
+    button.mini { width: auto; padding: 2px 7px; font-size: 11px; margin: 0 0 0 5px; display: inline-block; border-radius: 6px; }
+    button.mark-btn {
+      width: auto;
+      padding: 2px 7px;
+      font-size: 11px;
+      margin: 4px 4px 0 0;
+      display: inline-block;
+      border-radius: 6px;
+      background: rgba(30, 41, 59, 0.9);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      box-shadow: none;
+    }
+    button.mark-btn.published-on {
+      background: rgba(2, 132, 199, 0.25);
+      color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.75);
+    }
+    button.mark-btn.monetized-on {
+      background: rgba(212, 175, 55, 0.25);
+      color: #fde68a;
+      border-color: rgba(212, 175, 55, 0.9);
+    }
     .hidden { display: none; }
     .msg { color: #4ade80; font-weight: 600; margin-top: 10px; font-size: 14px; }
     .err { color: #fca5a5; font-weight: 600; margin-top: 10px; font-size: 14px; word-break: break-word; }
     .meta { font-size: 12px; color: #cbd5e1; margin-bottom: 8px; }
     .edited-badge { background: #fef3c7; color: #92400e; font-size: 11px; padding: 2px 6px; border-radius: 6px; margin-left: 6px; font-weight: 600; }
     .blocked-badge { background: #fee2e2; color: #991b1b; font-size: 11px; padding: 1px 6px; border-radius: 5px; margin-left: 5px; font-weight: 600; }
+    .pub-badge { background: rgba(2, 132, 199, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.6); font-size: 10px; padding: 1px 6px; border-radius: 5px; margin-left: 5px; font-weight: 700; }
+    .mon-badge { background: rgba(212, 175, 55, 0.22); color: #fde68a; border: 1px solid rgba(212, 175, 55, 0.75); font-size: 10px; padding: 1px 6px; border-radius: 5px; margin-left: 5px; font-weight: 700; }
     .section-box { margin-top: 20px; border-top: 1px solid rgba(212, 175, 55, 0.35); padding-top: 14px; }
 
     /* Tabs */
@@ -128,7 +152,7 @@
     .user-row {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
       gap: 8px;
       padding: 8px 0;
       border-top: 1px solid rgba(148, 163, 184, 0.2);
@@ -137,6 +161,8 @@
     .user-row:first-child { border-top: 0; padding-top: 0; }
     .user-email { font-weight: 700; color: #f8fafc; font-size: 12px; }
     .user-sub { color: #cbd5e1; font-size: 11px; margin-top: 2px; }
+    .user-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
+    .mark-row { display: flex; flex-wrap: wrap; justify-content: flex-end; }
     .unique-pill {
       display: inline-block;
       background: rgba(212, 175, 55, 0.18);
@@ -310,6 +336,7 @@
     let latestClicksData = null;
     let latestUsersData = null;
     let latestBlockedData = {};
+    let latestUserStatusData = {}; // uid -> { published, monetized, email, updatedAt }
     let activeUserTab = "blocked";
     let blockedDetailsOpen = false;
     let allUsersDetailsOpen = false;
@@ -376,9 +403,6 @@
       return entries;
     }
 
-    /**
-     * प्रत्येक युजरचे Unique Clicks (रिपीट क्लिक्स न मोजता) आणि Total Clicks मोजतो.
-     */
     function computeClicksByUser(clicksData) {
       const statsMap = {};
       if (!clicksData || typeof clicksData !== "object") return statsMap;
@@ -403,24 +427,28 @@
       return statsMap;
     }
 
-    function collectAllUserRecords(usersData, blockedData, clicksData) {
+    function collectAllUserRecords(usersData, blockedData, clicksData, statusData) {
       const clicksMap = computeClicksByUser(clicksData);
       const uidSet = new Set([
         ...Object.keys(usersData || {}),
         ...Object.keys(blockedData || {}),
-        ...Object.keys(clicksMap)
+        ...Object.keys(clicksMap),
+        ...Object.keys(statusData || {})
       ]);
 
       const records = [];
       for (const uid of uidSet) {
         const uInfo = usersData?.[uid] || {};
         const bInfo = blockedData?.[uid] || {};
-        const email = uInfo.email || bInfo.email || uid;
+        const sInfo = statusData?.[uid] || {};
+        const email = uInfo.email || bInfo.email || sInfo.email || uid;
         const isBlocked = Boolean(blockedData?.[uid]);
+        const isPublished = Boolean(sInfo.published);
+        const isMonetized = Boolean(sInfo.monetized);
         const uniqueClicks = clicksMap[uid]?.uniqueClicks || 0;
         const totalClicks = clicksMap[uid]?.totalClicks || 0;
         const lastClickAt = Number(uInfo.lastClickAt) || 0;
-        records.push({ uid, email, isBlocked, uniqueClicks, totalClicks, lastClickAt });
+        records.push({ uid, email, isBlocked, isPublished, isMonetized, uniqueClicks, totalClicks, lastClickAt });
       }
 
       records.sort((a, b) => b.uniqueClicks - a.uniqueClicks || b.totalClicks - a.totalClicks || a.email.localeCompare(b.email));
@@ -438,13 +466,49 @@
       allUsersTabPanel.classList.toggle("hidden", isBlockedTab);
     }
 
+    async function toggleUserMark(user, uid, email, fieldName) {
+      if (!user || !uid) return;
+      clearStatus();
+      try {
+        const idToken = await user.getIdToken(true);
+        const encUid = encodeURIComponent(uid);
+        const current = latestUserStatusData[uid] || { published: false, monetized: false, email: email || "" };
+        const nextVal = !Boolean(current[fieldName]);
+        const updatedObj = {
+          email: email || current.email || "",
+          published: fieldName === "published" ? nextVal : Boolean(current.published),
+          monetized: fieldName === "monetized" ? nextVal : Boolean(current.monetized),
+          updatedAt: Date.now()
+        };
+
+        const res = await fetch(`${BASE_URL}/user_status/${encUid}.json?auth=${encodeURIComponent(idToken)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(updatedObj),
+          cache: "no-store"
+        });
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson?.error || `HTTP ${res.status}`);
+        }
+
+        latestUserStatusData[uid] = updatedObj;
+        renderUserTabs();
+        const label = fieldName === "published" ? "Published" : "Monetized";
+        msgEl.textContent = `${email} — ${label} ${nextVal ? "ON" : "OFF"} केले.`;
+      } catch (e) {
+        errEl.textContent = e?.message || "मार्किंग अपडेट करता आला नाही.";
+      }
+    }
+
     function renderUsersDropdownPanel({
       container,
       records,
       summaryText,
       emptyText,
       isOpen,
-      onToggle
+      onToggle,
+      showMarkingControls
     }) {
       container.innerHTML = "";
 
@@ -479,23 +543,56 @@
 
         const infoDiv = document.createElement("div");
         const statusBadge = rec.isBlocked ? `<span class="blocked-badge">Blocked</span>` : "";
+        const pubBadge = rec.isPublished ? `<span class="pub-badge">Published</span>` : "";
+        const monBadge = rec.isMonetized ? `<span class="mon-badge">Monetized</span>` : "";
         const lastSeen = rec.lastClickAt ? `<div class="user-sub">शेवटचा क्लिक: ${escapeHtml(formatTime(rec.lastClickAt))}</div>` : "";
         infoDiv.innerHTML = `
-          <div class="user-email">${escapeHtml(rec.email)}${statusBadge}<span class="unique-pill">${rec.uniqueClicks} unique • ${rec.totalClicks} total</span></div>
+          <div class="user-email">${escapeHtml(rec.email)}${statusBadge}${pubBadge}${monBadge}<span class="unique-pill">${rec.uniqueClicks} unique • ${rec.totalClicks} total</span></div>
           ${lastSeen}
         `;
 
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `mini ${rec.isBlocked ? "success" : "danger"}`;
-        btn.textContent = rec.isBlocked ? "Unblock" : "Block";
-        btn.addEventListener("click", (e) => {
+        const actionsDiv = document.createElement("div");
+        actionsDiv.className = "user-actions";
+
+        const blockBtn = document.createElement("button");
+        blockBtn.type = "button";
+        blockBtn.className = `mini ${rec.isBlocked ? "success" : "danger"}`;
+        blockBtn.textContent = rec.isBlocked ? "Unblock" : "Block";
+        blockBtn.addEventListener("click", (e) => {
           e.preventDefault();
           toggleBlockUser(auth.currentUser, rec.uid, rec.email, !rec.isBlocked);
         });
+        actionsDiv.appendChild(blockBtn);
+
+        if (showMarkingControls) {
+          const markRow = document.createElement("div");
+          markRow.className = "mark-row";
+
+          const pubBtn = document.createElement("button");
+          pubBtn.type = "button";
+          pubBtn.className = `mark-btn ${rec.isPublished ? "published-on" : ""}`;
+          pubBtn.textContent = rec.isPublished ? "✓ Published" : "Published";
+          pubBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            toggleUserMark(auth.currentUser, rec.uid, rec.email, "published");
+          });
+
+          const monBtn = document.createElement("button");
+          monBtn.type = "button";
+          monBtn.className = `mark-btn ${rec.isMonetized ? "monetized-on" : ""}`;
+          monBtn.textContent = rec.isMonetized ? "✓ Monetized" : "Monetized";
+          monBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            toggleUserMark(auth.currentUser, rec.uid, rec.email, "monetized");
+          });
+
+          markRow.appendChild(pubBtn);
+          markRow.appendChild(monBtn);
+          actionsDiv.appendChild(markRow);
+        }
 
         li.appendChild(infoDiv);
-        li.appendChild(btn);
+        li.appendChild(actionsDiv);
         ul.appendChild(li);
       }
 
@@ -507,7 +604,8 @@
       const allRecords = collectAllUserRecords(
         latestUsersData || {},
         latestBlockedData || {},
-        latestClicksData || {}
+        latestClicksData || {},
+        latestUserStatusData || {}
       );
       const blockedRecords = allRecords.filter((r) => r.isBlocked);
 
@@ -517,16 +615,18 @@
         summaryText: "ब्लॉक युजर्स पाहण्यासाठी क्लिक करा",
         emptyText: "कोणताही युजर ब्लॉक नाही.",
         isOpen: blockedDetailsOpen,
-        onToggle: (open) => { blockedDetailsOpen = open; }
+        onToggle: (open) => { blockedDetailsOpen = open; },
+        showMarkingControls: false
       });
 
       renderUsersDropdownPanel({
         container: allUsersContainer,
         records: allRecords,
-        summaryText: "सर्व युजर्स व unique/total clicks पाहण्यासाठी क्लिक करा",
+        summaryText: "सर्व युजर्स व Published/Monetized मार्किंग",
         emptyText: "अजून कोणताही युजर नोंदवलेला नाही.",
         isOpen: allUsersDetailsOpen,
-        onToggle: (open) => { allUsersDetailsOpen = open; }
+        onToggle: (open) => { allUsersDetailsOpen = open; },
+        showMarkingControls: true
       });
     }
 
@@ -925,14 +1025,16 @@
       let clicksData = {};
       let usersData = {};
       let blockedData = {};
+      let statusData = {};
 
       try {
         const idToken = await user.getIdToken();
-        const [resHist, resClicks, resUsers, resBlocked] = await Promise.all([
+        const [resHist, resClicks, resUsers, resBlocked, resStatus] = await Promise.all([
           fetch(`${BASE_URL}/history.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/clicks.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
-          fetch(`${BASE_URL}/blocked_users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" })
+          fetch(`${BASE_URL}/blocked_users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
+          fetch(`${BASE_URL}/user_status.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" })
         ]);
         if (!resHist.ok) throw new Error(`HTTP ${resHist.status}`);
 
@@ -940,6 +1042,7 @@
         clicksData = resClicks.ok ? await resClicks.json() : {};
         usersData = resUsers.ok ? await resUsers.json() : {};
         blockedData = resBlocked.ok ? (await resBlocked.json()) || {} : {};
+        statusData = resStatus.ok ? (await resStatus.json()) || {} : {};
       } catch (e) {
         historyListEl.textContent = `हिस्ट्री लोड झाली नाही: ${e?.message || ""}`;
         return;
@@ -949,6 +1052,7 @@
       latestClicksData = clicksData;
       latestUsersData = usersData;
       latestBlockedData = blockedData;
+      latestUserStatusData = statusData;
 
       renderUserTabs();
 
