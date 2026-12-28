@@ -4,9 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>United Monetization - Daily Task Website Admin</title>
+  <meta name="theme-color" content="#0f172a" />
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; max-width: 480px; margin: 28px auto; padding: 16px; background: #f8fafc; color: #0f172a; }
-    .box { background: #fff; padding: 22px; border-radius: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08); }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 20px 16px;
+      min-height: 100vh;
+      box-sizing: border-box;
+      background: linear-gradient(rgba(8, 15, 32, 0.45), rgba(8, 15, 32, 0.65)), url("./bg.jpg") center / cover no-repeat fixed;
+      color: #0f172a;
+    }
+    .box {
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      padding: 22px;
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
     .brand-header { text-align: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; }
     .brand-logo { width: 56px; height: 56px; object-fit: contain; border-radius: 12px; margin: 0 auto 8px; display: block; }
     .brand-title { margin: 0; font-size: 22px; font-weight: 800; color: #0f172a; }
