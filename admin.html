@@ -307,16 +307,20 @@
         .filter(([, cnt]) => Number(cnt) > 0)
         .sort((a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0));
 
-      if (!entries.length) {
-        return `<details class="link-details"><summary>Details</summary><div class="link-details-list">अजून कोणीही क्लिक केले नाही.</div></details>`;
-      }
-
       const details = document.createElement("details");
       details.className = "link-details";
 
       const summary = document.createElement("summary");
       summary.textContent = "Details";
       details.appendChild(summary);
+
+      if (!entries.length) {
+        const emptyDiv = document.createElement("div");
+        emptyDiv.className = "link-details-list";
+        emptyDiv.textContent = "अजून कोणीही क्लिक केले नाही.";
+        details.appendChild(emptyDiv);
+        return details;
+      }
 
       const ul = document.createElement("ul");
       ul.className = "link-details-list";
