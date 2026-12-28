@@ -148,6 +148,8 @@
     const errEl = document.getElementById("err");
     const weeklyListEl = document.getElementById("weeklyList");
 
+    const BLOCKED_MSG = "तुमचे खाते तात्पुरते ब्लॉक केले आहे. अ‍ॅडमिनशी संपर्क साधा.";
+
     let latestCurData = null;
     let latestWeekData = null;
 
@@ -192,6 +194,15 @@
       return entries;
     }
 
+    function applyBlockedState() {
+      latestCurData = null;
+      latestWeekData = null;
+      renderTask(null);
+      renderWeekly(null);
+      titleEl.textContent = "खाते ब्लॉक केले आहे";
+      errEl.textContent = BLOCKED_MSG;
+    }
+
     async function recordClick(dateStr, entryKey, linkKey) {
       const user = auth.currentUser;
       if (!user || !dateStr) return false;
@@ -210,13 +221,22 @@
         const clickUrl = `${BASE_URL}/${clickPath}.json?auth=${encodeURIComponent(idToken)}`;
 
         const rGet = await fetch(clickUrl, { cache: "no-store" });
+        if (rGet.status === 401 || rGet.status === 403) {
+          applyBlockedState();
+          return false;
+        }
         const prev = rGet.ok ? Number(await rGet.json()) || 0 : 0;
+
         const rPut = await fetch(clickUrl, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(prev + 1),
           keepalive: true
         });
+        if (rPut.status === 401 || rPut.status === 403) {
+          applyBlockedState();
+          return false;
+        }
         if (!rPut.ok) return false;
 
         const userUrl = `${BASE_URL}/users/${encUid}.json?auth=${encodeURIComponent(idToken)}`;
@@ -356,7 +376,13 @@
           fetch(`${BASE_URL}/current.json${q}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/weekly_history.json${q}`, { cache: "no-store" })
         ]);
+
+        if (rCur.status === 401 || rCur.status === 403 || rWeek.status === 401 || rWeek.status === 403) {
+          applyBlockedState();
+          return;
+        }
         if (!rCur.ok) throw new Error(`HTTP ${rCur.status}`);
+
         latestCurData = await rCur.json();
         latestWeekData = rWeek.ok ? await rWeek.json() : null;
         renderTask(latestCurData);
