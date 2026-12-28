@@ -377,11 +377,11 @@
     }
 
     /**
-     * रिपीट क्लिक्स न मोजता प्रत्येक युजरचे एकूण Unique Clicks मोजतो.
+     * प्रत्येक युजरचे Unique Clicks (रिपीट क्लिक्स न मोजता) आणि Total Clicks मोजतो.
      */
-    function computeUniqueClicksByUser(clicksData) {
-      const uniqueMap = {};
-      if (!clicksData || typeof clicksData !== "object") return uniqueMap;
+    function computeClicksByUser(clicksData) {
+      const statsMap = {};
+      if (!clicksData || typeof clicksData !== "object") return statsMap;
 
       for (const [, dayObj] of Object.entries(clicksData)) {
         if (!dayObj || typeof dayObj !== "object") continue;
@@ -390,22 +390,25 @@
           for (const [, linkUsers] of Object.entries(entryObj)) {
             if (!linkUsers || typeof linkUsers !== "object") continue;
             for (const [uid, cnt] of Object.entries(linkUsers)) {
-              if (Number(cnt) > 0) {
-                uniqueMap[uid] = (uniqueMap[uid] || 0) + 1;
+              const n = Number(cnt) || 0;
+              if (n > 0) {
+                if (!statsMap[uid]) statsMap[uid] = { uniqueClicks: 0, totalClicks: 0 };
+                statsMap[uid].uniqueClicks += 1;
+                statsMap[uid].totalClicks += n;
               }
             }
           }
         }
       }
-      return uniqueMap;
+      return statsMap;
     }
 
     function collectAllUserRecords(usersData, blockedData, clicksData) {
-      const uniqueClicksMap = computeUniqueClicksByUser(clicksData);
+      const clicksMap = computeClicksByUser(clicksData);
       const uidSet = new Set([
         ...Object.keys(usersData || {}),
         ...Object.keys(blockedData || {}),
-        ...Object.keys(uniqueClicksMap)
+        ...Object.keys(clicksMap)
       ]);
 
       const records = [];
@@ -414,12 +417,13 @@
         const bInfo = blockedData?.[uid] || {};
         const email = uInfo.email || bInfo.email || uid;
         const isBlocked = Boolean(blockedData?.[uid]);
-        const uniqueClicks = uniqueClicksMap[uid] || 0;
+        const uniqueClicks = clicksMap[uid]?.uniqueClicks || 0;
+        const totalClicks = clicksMap[uid]?.totalClicks || 0;
         const lastClickAt = Number(uInfo.lastClickAt) || 0;
-        records.push({ uid, email, isBlocked, uniqueClicks, lastClickAt });
+        records.push({ uid, email, isBlocked, uniqueClicks, totalClicks, lastClickAt });
       }
 
-      records.sort((a, b) => b.uniqueClicks - a.uniqueClicks || a.email.localeCompare(b.email));
+      records.sort((a, b) => b.uniqueClicks - a.uniqueClicks || b.totalClicks - a.totalClicks || a.email.localeCompare(b.email));
       return records;
     }
 
@@ -477,7 +481,7 @@
         const statusBadge = rec.isBlocked ? `<span class="blocked-badge">Blocked</span>` : "";
         const lastSeen = rec.lastClickAt ? ` • शेवटचा क्लिक: ${escapeHtml(formatTime(rec.lastClickAt))}` : "";
         infoDiv.innerHTML = `
-          <div class="user-email">${escapeHtml(rec.email)}${statusBadge}<span class="unique-pill">${rec.uniqueClicks} unique clicks</span></div>
+          <div class="user-email">${escapeHtml(rec.email)}${statusBadge}<span class="unique-pill">${rec.uniqueClicks} unique • ${rec.totalClicks} total</span></div>
           <div class="user-sub">UID: ${escapeHtml(rec.uid)}${lastSeen}</div>
         `;
 
@@ -519,7 +523,7 @@
       renderUsersDropdownPanel({
         container: allUsersContainer,
         records: allRecords,
-        summaryText: "सर्व युजर्स व unique clicks पाहण्यासाठी क्लिक करा",
+        summaryText: "सर्व युजर्स व unique/total clicks पाहण्यासाठी क्लिक करा",
         emptyText: "अजून कोणताही युजर नोंदवलेला नाही.",
         isOpen: allUsersDetailsOpen,
         onToggle: (open) => { allUsersDetailsOpen = open; }
