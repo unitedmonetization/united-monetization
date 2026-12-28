@@ -85,8 +85,8 @@
     .mark-box-group { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; justify-content: flex-end; }
     button.mark-box {
       width: auto;
-      min-width: 78px;
-      padding: 5px 9px;
+      min-width: 84px;
+      padding: 6px 10px;
       margin: 0;
       display: inline-flex;
       align-items: center;
@@ -102,16 +102,16 @@
       transition: all 0.15s ease;
     }
     button.mark-box.published-box.is-active {
-      background: rgba(2, 132, 199, 0.25);
-      color: #7dd3fc;
-      border: 1px solid rgba(56, 189, 248, 0.9);
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.22);
+      background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%);
+      color: #ffffff;
+      border: 1px solid #7dd3fc;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
     }
     button.mark-box.monetized-box.is-active {
-      background: rgba(212, 175, 55, 0.24);
-      color: #fde68a;
-      border: 1px solid rgba(212, 175, 55, 0.95);
-      box-shadow: 0 0 10px rgba(212, 175, 55, 0.25);
+      background: linear-gradient(135deg, #a16207 0%, #d4af37 100%);
+      color: #080f20;
+      border: 1px solid #fef08a;
+      box-shadow: 0 0 12px rgba(212, 175, 55, 0.6);
     }
     button.mark-box:disabled { opacity: 0.55; cursor: wait; }
 
