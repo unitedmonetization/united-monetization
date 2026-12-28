@@ -85,7 +85,7 @@
     .mark-box-group { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; justify-content: flex-end; }
     button.mark-box {
       width: auto;
-      min-width: 84px;
+      min-width: 78px;
       padding: 5px 9px;
       margin: 0;
       display: inline-flex;
@@ -121,8 +121,6 @@
     .meta { font-size: 12px; color: #cbd5e1; margin-bottom: 8px; }
     .edited-badge { background: #fef3c7; color: #92400e; font-size: 11px; padding: 2px 6px; border-radius: 6px; margin-left: 6px; font-weight: 600; }
     .blocked-badge { background: #fee2e2; color: #991b1b; font-size: 11px; padding: 1px 6px; border-radius: 5px; margin-left: 5px; font-weight: 600; }
-    .pub-badge { background: rgba(2, 132, 199, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.6); font-size: 10px; padding: 1px 6px; border-radius: 5px; margin-left: 5px; font-weight: 700; }
-    .mon-badge { background: rgba(212, 175, 55, 0.22); color: #fde68a; border: 1px solid rgba(212, 175, 55, 0.75); font-size: 10px; padding: 1px 6px; border-radius: 5px; margin-left: 5px; font-weight: 700; }
     .section-box { margin-top: 20px; border-top: 1px solid rgba(212, 175, 55, 0.35); padding-top: 14px; }
 
     /* Tabs */
@@ -506,7 +504,7 @@
         });
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}));
-          throw new Error(errJson?.error || `HTTP ${res.status}`);
+          throw new Error(errJson?.error || `Permission/HTTP ${res.status}`);
         }
 
         const label = fieldName === "published" ? "Published" : "Monetized";
@@ -528,7 +526,7 @@
       btn.dataset.active = String(isActive);
       btn.setAttribute("aria-pressed", String(isActive));
       btn.disabled = busyMarkKeys.has(`${rec.uid}:${fieldName}`);
-      btn.textContent = isActive ? `✓ ${label} (Active)` : `${label} (Inactive)`;
+      btn.textContent = isActive ? `✓ ${label}` : label;
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         toggleUserMark(auth.currentUser, rec.uid, rec.email, fieldName);
@@ -578,11 +576,9 @@
 
         const infoDiv = document.createElement("div");
         const statusBadge = rec.isBlocked ? `<span class="blocked-badge">Blocked</span>` : "";
-        const pubBadge = rec.isPublished ? `<span class="pub-badge">Published</span>` : "";
-        const monBadge = rec.isMonetized ? `<span class="mon-badge">Monetized</span>` : "";
         const lastSeen = rec.lastClickAt ? `<div class="user-sub">शेवटचा क्लिक: ${escapeHtml(formatTime(rec.lastClickAt))}</div>` : "";
         infoDiv.innerHTML = `
-          <div class="user-email">${escapeHtml(rec.email)}${statusBadge}${pubBadge}${monBadge}<span class="unique-pill">${rec.uniqueClicks} unique • ${rec.totalClicks} total</span></div>
+          <div class="user-email">${escapeHtml(rec.email)}${statusBadge}<span class="unique-pill">${rec.uniqueClicks} unique • ${rec.totalClicks} total</span></div>
           ${lastSeen}
         `;
 
