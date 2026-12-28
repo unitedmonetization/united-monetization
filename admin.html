@@ -79,41 +79,42 @@
     button.danger { background: #991b1b; border-color: rgba(248, 113, 113, 0.5); box-shadow: none; }
     button.success { background: #166534; border-color: rgba(74, 222, 128, 0.5); box-shadow: none; }
     button.small { width: auto; padding: 6px 10px; font-size: 13px; margin: 6px 4px 0 0; display: inline-block; border-radius: 8px; }
-    button.mini { width: auto; padding: 2px 7px; font-size: 11px; margin: 0 0 0 5px; display: inline-block; border-radius: 6px; }
+    button.mini { width: auto; padding: 3px 8px; font-size: 11px; margin: 0 0 0 5px; display: inline-block; border-radius: 6px; }
 
-    /* Admin-only Published & Monetized Toggle Boxes */
-    .mark-box-group { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; justify-content: flex-end; }
-    button.mark-box {
+    /* Block/Unblock सारखी Published/Unpublished आणि Monetized/Unmonetized बटणं */
+    .action-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex-shrink: 0; }
+    .mark-row { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+    button.status-btn {
       width: auto;
-      min-width: 84px;
-      padding: 6px 10px;
+      padding: 3px 8px;
       margin: 0;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
+      display: inline-block;
       font-size: 11px;
       font-weight: 700;
-      border-radius: 8px;
-      background: rgba(15, 23, 42, 0.72);
-      color: #94a3b8;
-      border: 1px dashed rgba(148, 163, 184, 0.45);
+      border-radius: 6px;
       box-shadow: none;
-      transition: all 0.15s ease;
     }
-    button.mark-box.published-box.is-active {
-      background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%);
-      color: #ffffff;
-      border: 1px solid #7dd3fc;
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
+    button.status-btn.pub-active {
+      background: #0369a1;
+      color: #f0f9ff;
+      border: 1px solid rgba(125, 211, 252, 0.75);
     }
-    button.mark-box.monetized-box.is-active {
-      background: linear-gradient(135deg, #a16207 0%, #d4af37 100%);
-      color: #080f20;
-      border: 1px solid #fef08a;
-      box-shadow: 0 0 12px rgba(212, 175, 55, 0.6);
+    button.status-btn.pub-inactive {
+      background: #334155;
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.45);
     }
-    button.mark-box:disabled { opacity: 0.55; cursor: wait; }
+    button.status-btn.mon-active {
+      background: #a16207;
+      color: #fef9c3;
+      border: 1px solid rgba(253, 224, 71, 0.8);
+    }
+    button.status-btn.mon-inactive {
+      background: #334155;
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+    }
+    button.status-btn:disabled { opacity: 0.55; cursor: wait; }
 
     .hidden { display: none; }
     .msg { color: #4ade80; font-weight: 600; margin-top: 10px; font-size: 14px; }
@@ -168,7 +169,6 @@
     .user-row:first-child { border-top: 0; padding-top: 0; }
     .user-email { font-weight: 700; color: #f8fafc; font-size: 12px; }
     .user-sub { color: #cbd5e1; font-size: 11px; margin-top: 2px; }
-    .user-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }
     .unique-pill {
       display: inline-block;
       background: rgba(212, 175, 55, 0.18);
@@ -516,8 +516,11 @@
         const savedObj = await res.json().catch(() => latestAdminMarksData[markKey]);
         latestAdminMarksData[markKey] = savedObj || latestAdminMarksData[markKey];
 
-        const label = fieldName === "published" ? "Published" : "Monetized";
-        msgEl.textContent = `${email} — ${label} ${nextVal ? "Active" : "Inactive"} केले.`;
+        const label =
+          fieldName === "published"
+            ? (nextVal ? "Published" : "Unpublished")
+            : (nextVal ? "Monetized" : "Unmonetized");
+        msgEl.textContent = `${email} — ${label} केले.`;
       } catch (e) {
         latestAdminMarksData[markKey] = prevStatus;
         errEl.textContent = e?.message || "मार्किंग अपडेट करता आला नाही.";
@@ -527,15 +530,14 @@
       }
     }
 
-    function createMarkBox(rec, fieldName, label, activeClass) {
+    function createStatusButton(rec, fieldName, activeText, inactiveText, activeClass) {
       const isActive = Boolean(rec[fieldName]);
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `mark-box ${activeClass} ${isActive ? "is-active" : ""}`;
-      btn.dataset.active = String(isActive);
+      btn.className = `status-btn ${isActive ? activeClass : `${fieldName === "published" ? "pub" : "mon"}-inactive`}`;
       btn.setAttribute("aria-pressed", String(isActive));
       btn.disabled = busyMarkKeys.has(`${rec.markKey}:${fieldName}`);
-      btn.textContent = isActive ? `✓ ${label}` : label;
+      btn.textContent = isActive ? activeText : inactiveText;
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         toggleUserMark(auth.currentUser, rec.uid, rec.email, fieldName);
@@ -592,7 +594,7 @@
         `;
 
         const actionsDiv = document.createElement("div");
-        actionsDiv.className = "user-actions";
+        actionsDiv.className = "action-stack";
 
         const blockBtn = document.createElement("button");
         blockBtn.type = "button";
@@ -605,11 +607,11 @@
         actionsDiv.appendChild(blockBtn);
 
         if (showMarkingControls) {
-          const markGroup = document.createElement("div");
-          markGroup.className = "mark-box-group";
-          markGroup.appendChild(createMarkBox(rec, "published", "Published", "published-box"));
-          markGroup.appendChild(createMarkBox(rec, "monetized", "Monetized", "monetized-box"));
-          actionsDiv.appendChild(markGroup);
+          const markRow = document.createElement("div");
+          markRow.className = "mark-row";
+          markRow.appendChild(createStatusButton(rec, "published", "Published", "Unpublished", "pub-active"));
+          markRow.appendChild(createStatusButton(rec, "monetized", "Monetized", "Unmonetized", "mon-active"));
+          actionsDiv.appendChild(markRow);
         }
 
         li.appendChild(infoDiv);
