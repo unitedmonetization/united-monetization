@@ -479,10 +479,10 @@
 
         const infoDiv = document.createElement("div");
         const statusBadge = rec.isBlocked ? `<span class="blocked-badge">Blocked</span>` : "";
-        const lastSeen = rec.lastClickAt ? ` • शेवटचा क्लिक: ${escapeHtml(formatTime(rec.lastClickAt))}` : "";
+        const lastSeen = rec.lastClickAt ? `<div class="user-sub">शेवटचा क्लिक: ${escapeHtml(formatTime(rec.lastClickAt))}</div>` : "";
         infoDiv.innerHTML = `
           <div class="user-email">${escapeHtml(rec.email)}${statusBadge}<span class="unique-pill">${rec.uniqueClicks} unique • ${rec.totalClicks} total</span></div>
-          <div class="user-sub">UID: ${escapeHtml(rec.uid)}${lastSeen}</div>
+          ${lastSeen}
         `;
 
         const btn = document.createElement("button");
@@ -533,7 +533,7 @@
     async function toggleBlockUser(user, uid, email, shouldBlock) {
       if (!user || !uid) return;
       const actionLabel = shouldBlock ? "ब्लॉक" : "अनलॉक";
-      if (!confirm(`${email} (${uid}) ला ${actionLabel} करायचे आहे का?`)) return;
+      if (!confirm(`${email} ला ${actionLabel} करायचे आहे का?`)) return;
 
       clearStatus();
       try {
