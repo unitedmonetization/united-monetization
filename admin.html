@@ -5,39 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>United Monetization DTH - Task Admin</title>
   <style>
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      max-width: 480px;
-      margin: 28px auto;
-      padding: 16px;
-      background: #f8fafc;
-      color: #0f172a;
-    }
-    .box {
-      background: #fff;
-      padding: 22px;
-      border-radius: 14px;
-      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
-    }
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 480px; margin: 28px auto; padding: 16px; background: #f8fafc; color: #0f172a; }
+    .box { background: #fff; padding: 22px; border-radius: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08); }
     label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
-    input, button {
-      width: 100%;
-      padding: 11px;
-      margin: 6px 0 8px;
-      box-sizing: border-box;
-      border-radius: 8px;
-      border: 1px solid #cbd5e1;
-      font-size: 15px;
-      font-family: inherit;
-      background: #fff;
-    }
-    .link-group {
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
-      padding: 10px 12px;
-      margin-top: 10px;
-      background: #f8fafc;
-    }
+    input, button { width: 100%; padding: 11px; margin: 6px 0 8px; box-sizing: border-box; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 15px; font-family: inherit; background: #fff; }
+    .link-group { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin-top: 10px; background: #f8fafc; }
     .link-group label { margin-top: 0; }
     .link-group input { margin-bottom: 6px; background: #fff; }
     button { background: #0f172a; color: #fff; border: 0; font-weight: 600; cursor: pointer; }
@@ -49,34 +21,14 @@
     .msg { color: #15803d; font-weight: 600; margin-top: 10px; font-size: 14px; }
     .err { color: #b91c1c; font-weight: 600; margin-top: 10px; font-size: 14px; word-break: break-word; }
     .meta { font-size: 12px; color: #64748b; margin-bottom: 8px; }
-    .edited-badge {
-      background: #fef3c7;
-      color: #92400e;
-      font-size: 11px;
-      padding: 2px 6px;
-      border-radius: 6px;
-      margin-left: 6px;
-      font-weight: 600;
-    }
+    .edited-badge { background: #fef3c7; color: #92400e; font-size: 11px; padding: 2px 6px; border-radius: 6px; margin-left: 6px; font-weight: 600; }
     .history-box { margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 14px; }
-    .hist-item {
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
-      padding: 10px 12px;
-      margin-bottom: 10px;
-      background: #f8fafc;
-    }
+    .hist-item { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: #f8fafc; }
     .hist-date { font-weight: 700; font-size: 14px; }
     .hist-title { font-size: 13px; color: #334155; margin: 3px 0 6px; }
     .hist-row { font-size: 12px; color: #0f172a; margin: 4px 0; word-break: break-all; }
     .hist-note { color: #475569; font-style: italic; margin-left: 4px; }
-    .inline-edit-box {
-      margin-top: 10px;
-      padding: 10px;
-      border-radius: 8px;
-      background: #fff;
-      border: 1px solid #cbd5e1;
-    }
+    .inline-edit-box { margin-top: 10px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #cbd5e1; }
     .inline-edit-box label { font-size: 12px; margin-top: 6px; }
     .inline-edit-box input { padding: 8px; font-size: 13px; margin: 4px 0 6px; }
     .inline-err { color: #b91c1c; font-size: 12px; font-weight: 600; margin-top: 6px; }
@@ -206,25 +158,39 @@
 
     function formatTime(ts) {
       if (!ts) return "";
-      return new Date(ts).toLocaleTimeString("mr-IN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit"
-      });
+      return new Date(ts).toLocaleTimeString("mr-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     }
 
     function normalizeDayMap(rawVal) {
       if (!rawVal || typeof rawVal !== "object") return [];
       const entries = [];
-      if (rawVal.title || rawVal.url1 || rawVal.url2 || rawVal.url3) {
-        entries.push(["legacy", rawVal]);
-      }
+      if (rawVal.title || rawVal.url1 || rawVal.url2 || rawVal.url3) entries.push(["legacy", rawVal]);
       for (const [k, v] of Object.entries(rawVal)) {
-        if (v && typeof v === "object" && (v.title || v.url1 || v.url2 || v.url3)) {
-          entries.push([k, v]);
-        }
+        if (v && typeof v === "object" && (v.title || v.url1 || v.url2 || v.url3)) entries.push([k, v]);
       }
       return entries;
+    }
+
+    function summarizeEntryClicks(clicksData, dt, entryKey) {
+      const entryObj = clicksData?.[dt]?.[entryKey] || {};
+      const allUsers = new Set();
+      let totalClicks = 0;
+      const perLink = ["link1", "link2", "link3"].map((lk, i) => {
+        const usersMap = entryObj?.[lk] || {};
+        let sum = 0;
+        let uCount = 0;
+        for (const [uid, cnt] of Object.entries(usersMap)) {
+          const n = Number(cnt) || 0;
+          if (n > 0) {
+            sum += n;
+            uCount += 1;
+            allUsers.add(uid);
+          }
+        }
+        totalClicks += sum;
+        return `L${i + 1}: ${sum} (${uCount}u)`;
+      });
+      return { totalClicks, uniqueUsers: allUsers.size, breakdown: perLink.join(" • ") };
     }
 
     async function loadExistingTask() {
@@ -271,16 +237,8 @@
         const updatedAt = originalItem.updatedAt || Date.now();
         const keptTimeLabel = originalItem.timeLabel || timeLabel;
 
-        // Users साठी फक्त लिंक्स (notes आणि edited टॅग नाहीत)
         const publicPayload = { title, date, timeLabel: keptTimeLabel, url1, url2, url3, updatedAt };
-        const historyPayload = {
-          ...publicPayload,
-          note1,
-          note2,
-          note3,
-          edited: true,
-          editedAt: Date.now()
-        };
+        const historyPayload = { ...publicPayload, note1, note2, note3, edited: true, editedAt: Date.now() };
 
         const sendJson = (path, method, bodyObj) =>
           fetch(`${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`, {
@@ -302,7 +260,6 @@
           requests.push(sendJson(`weekly_history/${encTargetDate}/${encKey}`, "PUT", publicPayload));
         }
 
-        // फक्त हाच टास्क सध्या current वर असेल तरच current अपडेट करा
         const curRes = await fetch(`${BASE_URL}/current.json`, { cache: "no-store" });
         const curData = curRes.ok ? await curRes.json() : null;
         const shouldUpdateCurrent =
@@ -310,9 +267,7 @@
           ((originalItem.updatedAt && curData.updatedAt === originalItem.updatedAt) ||
             (entryKey === "legacy" && curData.date === dt && !curData.timeLabel));
 
-        if (shouldUpdateCurrent) {
-          requests.push(sendJson("current", "PUT", publicPayload));
-        }
+        if (shouldUpdateCurrent) requests.push(sendJson("current", "PUT", publicPayload));
 
         const results = await Promise.all(requests);
         for (const r of results) {
@@ -342,26 +297,16 @@
         const encKey = encodeURIComponent(entryKey);
 
         const delPath = (path) =>
-          fetch(`${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`, {
-            method: "DELETE",
-            cache: "no-store"
-          });
+          fetch(`${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`, { method: "DELETE", cache: "no-store" });
 
         const clearLegacyFields = (path) =>
           fetch(`${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              title: null,
-              date: null,
-              timeLabel: null,
-              url1: null,
-              url2: null,
-              url3: null,
-              note1: null,
-              note2: null,
-              note3: null,
-              updatedAt: null
+              title: null, date: null, timeLabel: null,
+              url1: null, url2: null, url3: null,
+              note1: null, note2: null, note3: null, updatedAt: null
             }),
             cache: "no-store"
           });
@@ -369,18 +314,11 @@
         const requests =
           entryKey === "legacy"
             ? [clearLegacyFields(`history/${encDate}`), clearLegacyFields(`weekly_history/${encDate}`)]
-            : [
-                delPath(`history/${encDate}/${encKey}`),
-                delPath(`weekly_history/${encDate}/${encKey}`)
-              ];
+            : [delPath(`history/${encDate}/${encKey}`), delPath(`weekly_history/${encDate}/${encKey}`)];
 
         const curRes = await fetch(`${BASE_URL}/current.json`, { cache: "no-store" });
         const curData = curRes.ok ? await curRes.json() : null;
-        if (
-          curData &&
-          ((updatedAt && curData.updatedAt === updatedAt) ||
-            (entryKey === "legacy" && curData.date === dt && !curData.timeLabel))
-        ) {
+        if (curData && ((updatedAt && curData.updatedAt === updatedAt) || (entryKey === "legacy" && curData.date === dt && !curData.timeLabel))) {
           requests.push(delPath("current"));
         }
 
@@ -402,12 +340,14 @@
     async function loadAdminHistory(user) {
       try {
         const idToken = await user.getIdToken();
-        const res = await fetch(
-          `${BASE_URL}/history.json?auth=${encodeURIComponent(idToken)}`,
-          { cache: "no-store" }
-        );
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+        const [resHist, resClicks] = await Promise.all([
+          fetch(`${BASE_URL}/history.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
+          fetch(`${BASE_URL}/clicks.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" })
+        ]);
+        if (!resHist.ok) throw new Error(`HTTP ${resHist.status}`);
+        const data = await resHist.json();
+        const clicksData = resClicks.ok ? await resClicks.json() : {};
+
         if (!data) {
           historyListEl.textContent = "अजून हिस्ट्री नाही.";
           return;
@@ -419,9 +359,7 @@
             flat.push({ dt, entryKey, item: item || {} });
           }
         }
-        flat.sort(
-          (a, b) => (b.item.updatedAt || 0) - (a.item.updatedAt || 0) || b.dt.localeCompare(a.dt)
-        );
+        flat.sort((a, b) => (b.item.updatedAt || 0) - (a.item.updatedAt || 0) || b.dt.localeCompare(a.dt));
 
         if (!flat.length) {
           historyListEl.textContent = "अजून हिस्ट्री नाही.";
@@ -431,15 +369,10 @@
         historyListEl.innerHTML = "";
         for (const { dt, entryKey, item } of flat) {
           const timeLabel = item.timeLabel || formatTime(item.updatedAt) || entryKey;
-          const editedBadge = item.edited
-            ? `<span class="edited-badge">Edited</span>`
-            : "";
+          const editedBadge = item.edited ? `<span class="edited-badge">Edited</span>` : "";
+          const stats = summarizeEntryClicks(clicksData, dt, entryKey);
 
-          const rows = [
-            [1, item.url1, item.note1],
-            [2, item.url2, item.note2],
-            [3, item.url3, item.note3]
-          ]
+          const rows = [[1, item.url1, item.note1], [2, item.url2, item.note2], [3, item.url3, item.note3]]
             .filter(([, u, n]) => u || n)
             .map(([idx, u, n]) => {
               const linkHtml = isValidHttpsUrl(u)
@@ -457,11 +390,11 @@
           viewDiv.innerHTML = `
             <div class="hist-date">${escapeHtml(dt)} • ${escapeHtml(timeLabel)}${editedBadge}</div>
             <div class="hist-title">${escapeHtml(item.title || "")}</div>
+            <div class="meta" style="margin:4px 0 6px;">Clicks: <strong>${stats.totalClicks}</strong> • Users: <strong>${stats.uniqueUsers}</strong> (${escapeHtml(stats.breakdown)})</div>
             ${rows}
           `;
 
           const btnRow = document.createElement("div");
-
           const editBtn = document.createElement("button");
           editBtn.type = "button";
           editBtn.className = "small secondary";
@@ -471,14 +404,11 @@
           delBtn.type = "button";
           delBtn.className = "small danger";
           delBtn.textContent = "Delete";
-          delBtn.addEventListener("click", () =>
-            deleteTaskEntry(user, dt, entryKey, item.updatedAt)
-          );
+          delBtn.addEventListener("click", () => deleteTaskEntry(user, dt, entryKey, item.updatedAt));
 
           btnRow.appendChild(editBtn);
           btnRow.appendChild(delBtn);
 
-          // Inline edit box (सुरुवातीला लपवलेला)
           const editBox = document.createElement("div");
           editBox.className = "inline-edit-box hidden";
           editBox.innerHTML = `
@@ -524,12 +454,10 @@
             editBox.classList.toggle("hidden");
             inlineErrEl.textContent = "";
           });
-
           cancelInlineBtn.addEventListener("click", () => {
             editBox.classList.add("hidden");
             inlineErrEl.textContent = "";
           });
-
           saveInlineBtn.addEventListener("click", () =>
             saveInlineEdit(user, dt, entryKey, item, timeLabel, inlineForm, inlineErrEl, saveInlineBtn)
           );
@@ -549,20 +477,14 @@
 
     async function pruneOldWeeklyHistory(idToken) {
       const cutoff = cutoffDateStr(7);
-      const res = await fetch(
-        `${BASE_URL}/weekly_history.json?auth=${encodeURIComponent(idToken)}`,
-        { cache: "no-store" }
-      );
+      const res = await fetch(`${BASE_URL}/weekly_history.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
       if (!data) return;
-
       const oldDates = Object.keys(data).filter((dt) => dt < cutoff);
       await Promise.all(
         oldDates.map((dt) =>
-          fetch(`${BASE_URL}/weekly_history/${encodeURIComponent(dt)}.json?auth=${encodeURIComponent(idToken)}`, {
-            method: "DELETE"
-          })
+          fetch(`${BASE_URL}/weekly_history/${encodeURIComponent(dt)}.json?auth=${encodeURIComponent(idToken)}`, { method: "DELETE" })
         )
       );
     }
@@ -572,7 +494,6 @@
       const loggedIn = Boolean(user);
       loginBox.classList.toggle("hidden", loggedIn);
       panelBox.classList.toggle("hidden", !loggedIn);
-
       if (loggedIn) {
         activeUser.textContent = `Logged in: ${user.email}`;
         if (!dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
@@ -625,7 +546,6 @@
 
       saveBtn.disabled = true;
       saveBtn.textContent = "Publishing...";
-
       try {
         const user = auth.currentUser;
         if (!user) throw new Error("आधी Login करा.");
@@ -671,8 +591,7 @@
         await loadAdminHistory(user);
         msgEl.textContent = `${date} (${timeLabel}) ला टास्क पब्लिश झाला!`;
       } catch (e) {
-        errEl.textContent =
-          e?.name === "AbortError" ? "Save timed out." : (e?.message || "Save करता आला नाही.");
+        errEl.textContent = e?.name === "AbortError" ? "Save timed out." : (e?.message || "Save करता आला नाही.");
       } finally {
         saveBtn.disabled = false;
         saveBtn.textContent = "Publish Task (Timestamp)";
