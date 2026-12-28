@@ -454,4 +454,181 @@
             <input type="url" data-field="url2" value="${escapeHtml(item.url2 || "")}" placeholder="https://..." />
             <input type="text" data-field="note2" value="${escapeHtml(item.note2 || "")}" placeholder="Admin note 2" />
             <label>Link 3 & Note</label>
-            <input type="url" data-field="url3" value="${escapeHtml(item.url3 || "")}" placeholder="https:/
+            <input type="url" data-field="url3" value="${escapeHtml(item.url3 || "")}" placeholder="https://..." />
+            <input type="text" data-field="note3" value="${escapeHtml(item.note3 || "")}" placeholder="Admin note 3" />
+            <div class="inline-err" data-field="err"></div>
+          `;
+
+          const saveInlineBtn = document.createElement("button");
+          saveInlineBtn.type = "button";
+          saveInlineBtn.className = "small success";
+          saveInlineBtn.textContent = "Save Changes";
+
+          const cancelInlineBtn = document.createElement("button");
+          cancelInlineBtn.type = "button";
+          cancelInlineBtn.className = "small secondary";
+          cancelInlineBtn.textContent = "Cancel";
+
+          const inlineForm = {
+            title: editBox.querySelector('[data-field="title"]'),
+            date: editBox.querySelector('[data-field="date"]'),
+            url1: editBox.querySelector('[data-field="url1"]'),
+            url2: editBox.querySelector('[data-field="url2"]'),
+            url3: editBox.querySelector('[data-field="url3"]'),
+            note1: editBox.querySelector('[data-field="note1"]'),
+            note2: editBox.querySelector('[data-field="note2"]'),
+            note3: editBox.querySelector('[data-field="note3"]')
+          };
+          const inlineErrEl = editBox.querySelector('[data-field="err"]');
+
+          editBtn.addEventListener("click", () => {
+            editBox.classList.toggle("hidden");
+            inlineErrEl.textContent = "";
+          });
+          cancelInlineBtn.addEventListener("click", () => {
+            editBox.classList.add("hidden");
+            inlineErrEl.textContent = "";
+          });
+          saveInlineBtn.addEventListener("click", () =>
+            saveInlineEdit(user, dt, entryKey, item, timeLabel, inlineForm, inlineErrEl, saveInlineBtn)
+          );
+
+          editBox.appendChild(saveInlineBtn);
+          editBox.appendChild(cancelInlineBtn);
+
+          div.appendChild(viewDiv);
+          div.appendChild(btnRow);
+          div.appendChild(editBox);
+          historyListEl.appendChild(div);
+        }
+      } catch (e) {
+        historyListEl.textContent = `हिस्ट्री लोड झाली नाही: ${e?.message || ""}`;
+      }
+    }
+
+    async function pruneOldWeeklyHistory(idToken) {
+      const cutoff = cutoffDateStr(7);
+      const res = await fetch(`${BASE_URL}/weekly_history.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data) return;
+      const oldDates = Object.keys(data).filter((dt) => dt < cutoff);
+      await Promise.all(
+        oldDates.map((dt) =>
+          fetch(`${BASE_URL}/weekly_history/${encodeURIComponent(dt)}.json?auth=${encodeURIComponent(idToken)}`, { method: "DELETE" })
+        )
+      );
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      clearStatus();
+      const loggedIn = Boolean(user);
+      loginBox.classList.toggle("hidden", loggedIn);
+      panelBox.classList.toggle("hidden", !loggedIn);
+      if (loggedIn) {
+        activeUser.textContent = `Logged in: ${user.email}`;
+        if (!dateEl.value) dateEl.value = todayLocalIsoDate();
+        await loadExistingTask(user);
+        await loadAdminHistory(user);
+      }
+    });
+
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      clearStatus();
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const btn = document.getElementById("loginBtn");
+      btn.disabled = true;
+      btn.textContent = "Logging in...";
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+      } catch (e) {
+        errEl.textContent = `${e?.code || "Error"}: ${e?.message || "Login failed."}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Login";
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+      clearStatus();
+      await signOut(auth);
+    });
+
+    saveBtn.addEventListener("click", async () => {
+      clearStatus();
+      const title = titleEl.value.trim();
+      const date = dateEl.value;
+      const url1 = url1El.value.trim();
+      const url2 = url2El.value.trim();
+      const url3 = url3El.value.trim();
+      const note1 = note1El.value.trim();
+      const note2 = note2El.value.trim();
+      const note3 = note3El.value.trim();
+
+      if (!title || !date || !isValidHttpsUrl(url1)) {
+        errEl.textContent = "Title, Date आणि किमान Link 1 (https://) भरा.";
+        return;
+      }
+      if ((url2 && !isValidHttpsUrl(url2)) || (url3 && !isValidHttpsUrl(url3))) {
+        errEl.textContent = "Link 2 किंवा Link 3 भरल्यास ती valid https:// असावी.";
+        return;
+      }
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Publishing...";
+      try {
+        const user = auth.currentUser;
+        if (!user) throw new Error("आधी Login करा.");
+        const idToken = await user.getIdToken(true);
+
+        const updatedAt = Date.now();
+        const entryKey = `t_${updatedAt}`;
+        const timeLabel = formatTime(updatedAt);
+        const dateLabel = formatDateLabel(date);
+
+        const publicPayload = { title, date, dateLabel, timeLabel, url1, url2, url3, updatedAt };
+        const historyPayload = { ...publicPayload, note1, note2, note3 };
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+
+        const putJson = (path, bodyObj) =>
+          fetch(`${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(bodyObj),
+            cache: "no-store",
+            signal: controller.signal
+          });
+
+        const encDate = encodeURIComponent(date);
+        const encKey = encodeURIComponent(entryKey);
+
+        const [rCurrent, rHist, rWeekly] = await Promise.all([
+          putJson("current", publicPayload),
+          putJson(`history/${encDate}/${encKey}`, historyPayload),
+          putJson(`weekly_history/${encDate}/${encKey}`, publicPayload)
+        ]);
+        clearTimeout(timer);
+
+        for (const r of [rCurrent, rHist, rWeekly]) {
+          if (!r.ok) {
+            const errJson = await r.json().catch(() => ({}));
+            throw new Error(errJson?.error || `HTTP ${r.status}`);
+          }
+        }
+
+        await pruneOldWeeklyHistory(idToken);
+        await loadAdminHistory(user);
+        msgEl.textContent = `${dateLabel} (${timeLabel}) ला टास्क पब्लिश झाला!`;
+      } catch (e) {
+        errEl.textContent = e?.name === "AbortError" ? "Save timed out." : (e?.message || "Save करता आला नाही.");
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Publish Task (Timestamp)";
+      }
+    });
+  </script>
+</body>
+</html>
