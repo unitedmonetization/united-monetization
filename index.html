@@ -136,6 +136,22 @@
       font-size: 13px;
       font-weight: 600;
     }
+    .opened-btn,
+    .week-links a.opened-link {
+      border-color: rgba(74, 222, 128, 0.85) !important;
+      background: linear-gradient(135deg, #14532d 0%, #0f172a 100%) !important;
+    }
+    .status-tag {
+      display: inline-block;
+      margin-left: 8px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(74, 222, 128, 0.2);
+      color: #86efac;
+      border: 1px solid rgba(74, 222, 128, 0.55);
+    }
   </style>
 </head>
 <body>
@@ -149,7 +165,7 @@
     <!-- Auth Box -->
     <div id="authBox">
       <h2 id="authTitle">User Login</h2>
-      <div class="meta">टास्क पाहण्यासाठी लॉगिन करा.</div>
+      <div class="meta">टास्क पाहण्यासाठी आणि क्लिक काउंट नोंदवण्यासाठी लॉगिन करा.</div>
 
       <label for="authEmail">Email</label>
       <input type="email" id="authEmail" placeholder="you@example.com" />
@@ -297,6 +313,64 @@
       return entries;
     }
 
+    // UID-आधारित Opened स्टेटस (localStorage)
+    function openedKey(uid, dateStr, entryKey, linkKey) {
+      return `um_opened_${uid}_${dateStr}_${entryKey || "current"}_${linkKey}`;
+    }
+
+    function isOpenedByUid(dateStr, entryKey, linkKey) {
+      const uid = auth.currentUser?.uid;
+      if (!uid || !dateStr) return false;
+      try {
+        return localStorage.getItem(openedKey(uid, dateStr, entryKey, linkKey)) === "1";
+      } catch {
+        return false;
+      }
+    }
+
+    function markOpenedByUid(dateStr, entryKey, linkKey) {
+      const uid = auth.currentUser?.uid;
+      if (!uid || !dateStr) return;
+      try {
+        localStorage.setItem(openedKey(uid, dateStr, entryKey, linkKey), "1");
+      } catch {}
+    }
+
+    function setBtnOpenedVisual(btn, baseLabel, opened) {
+      btn.classList.toggle("opened-btn", opened);
+      btn.innerHTML = opened ? `${baseLabel} <span class="status-tag">✓ Opened</span>` : baseLabel;
+    }
+
+    async function syncOpenedFromFirebaseClicks(idToken, uid, weekData) {
+      if (!idToken || !uid || !weekData || typeof weekData !== "object") return;
+      const cutoff = cutoffDateStr(7);
+      const dates = Object.keys(weekData).filter((dt) => dt >= cutoff);
+      if (!dates.length) return;
+
+      await Promise.all(
+        dates.map(async (dt) => {
+          try {
+            const res = await fetch(
+              `${BASE_URL}/clicks/${encodeURIComponent(dt)}.json?auth=${encodeURIComponent(idToken)}`,
+              { cache: "no-store" }
+            );
+            if (!res.ok) return;
+            const dayClicks = await res.json();
+            if (!dayClicks || typeof dayClicks !== "object") return;
+
+            for (const [entryKey, entryObj] of Object.entries(dayClicks)) {
+              if (!entryObj || typeof entryObj !== "object") continue;
+              for (const [linkKey, usersMap] of Object.entries(entryObj)) {
+                if (usersMap && Number(usersMap[uid]) > 0) {
+                  markOpenedByUid(dt, entryKey, linkKey);
+                }
+              }
+            }
+          } catch {}
+        })
+      );
+    }
+
     function applyBlockedState() {
       latestCurData = null;
       latestWeekData = null;
@@ -360,7 +434,7 @@
       }
     }
 
-    function bindOpenBtn(btn, rawUrl, dateStr, entryKey, linkKey) {
+    function bindOpenBtn(btn, rawUrl, dateStr, entryKey, linkKey, baseLabel) {
       if (!isValidHttpsUrl(rawUrl)) {
         btn.style.display = "none";
         btn.onclick = null;
@@ -368,9 +442,12 @@
       }
 
       const verified = Boolean(auth.currentUser?.emailVerified);
+      const opened = isOpenedByUid(dateStr, entryKey, linkKey);
       btn.href = rawUrl.trim();
       btn.style.display = "block";
       btn.style.opacity = verified ? "1" : "0.55";
+      setBtnOpenedVisual(btn, baseLabel, opened);
+
       btn.onclick = async (e) => {
         const user = auth.currentUser;
         if (!user?.emailVerified) {
@@ -379,6 +456,8 @@
           errEl.textContent = "लिंक उघडण्यापूर्वी आधी ईमेल verify करा.";
           return;
         }
+        markOpenedByUid(dateStr, entryKey, linkKey);
+        setBtnOpenedVisual(btn, baseLabel, true);
         await recordClick(dateStr, entryKey, linkKey);
       };
     }
@@ -399,9 +478,9 @@
       const tPart = data.timeLabel || formatTime(data.updatedAt);
       dateEl.textContent = dtLabel ? `Date: ${dtLabel}${tPart ? ` • ${tPart}` : ""}` : "";
 
-      bindOpenBtn(openBtns[0], data.url1, dt, entryKey, "link1");
-      bindOpenBtn(openBtns[1], data.url2, dt, entryKey, "link2");
-      bindOpenBtn(openBtns[2], data.url3, dt, entryKey, "link3");
+      bindOpenBtn(openBtns[0], data.url1, dt, entryKey, "link1", "Open Link 1");
+      bindOpenBtn(openBtns[1], data.url2, dt, entryKey, "link2", "Open Link 2");
+      bindOpenBtn(openBtns[2], data.url3, dt, entryKey, "link3", "Open Link 3");
     }
 
     function renderWeekly(data) {
@@ -439,11 +518,13 @@
         const linksWrap = div.querySelector(".week-links");
         [["link1", item.url1, "Link 1"], ["link2", item.url2, "Link 2"], ["link3", item.url3, "Link 3"]].forEach(([lk, u, label]) => {
           if (!isValidHttpsUrl(u)) return;
+          const opened = isOpenedByUid(dt, entryKey, lk);
           const a = document.createElement("a");
           a.href = u.trim();
           a.target = "_blank";
           a.rel = "noopener noreferrer";
-          a.textContent = label;
+          a.className = opened ? "opened-link" : "";
+          a.textContent = opened ? `✓ ${label}` : label;
           a.style.opacity = verified ? "1" : "0.55";
           a.onclick = async (e) => {
             const user = auth.currentUser;
@@ -453,6 +534,9 @@
               errEl.textContent = "लिंक उघडण्यापूर्वी आधी ईमेल verify करा.";
               return;
             }
+            markOpenedByUid(dt, entryKey, lk);
+            a.classList.add("opened-link");
+            a.textContent = `✓ ${label}`;
             await recordClick(dt, entryKey, lk);
           };
           linksWrap.appendChild(a);
@@ -488,6 +572,9 @@
 
         latestCurData = await rCur.json();
         latestWeekData = rWeek.ok ? await rWeek.json() : null;
+
+        await syncOpenedFromFirebaseClicks(idToken, user.uid, latestWeekData);
+
         renderTask(latestCurData);
         renderWeekly(latestWeekData);
       } catch (e) {
