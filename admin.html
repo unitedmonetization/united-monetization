@@ -87,19 +87,68 @@
     .edited-badge { background: #fef3c7; color: #92400e; font-size: 11px; padding: 2px 6px; border-radius: 6px; margin-left: 6px; font-weight: 600; }
     .blocked-badge { background: #fee2e2; color: #991b1b; font-size: 11px; padding: 1px 6px; border-radius: 5px; margin-left: 5px; font-weight: 600; }
     .section-box { margin-top: 20px; border-top: 1px solid rgba(212, 175, 55, 0.35); padding-top: 14px; }
-    .blocked-item {
+
+    /* Tabs */
+    .tab-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+    .tab-btn {
+      flex: 1;
+      margin: 0;
+      padding: 9px 10px;
+      font-size: 13px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.75);
+      color: #cbd5e1;
+      border: 1px solid rgba(212, 175, 55, 0.25);
+      box-shadow: none;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #1d3557 0%, #0f172a 100%);
+      color: #fef9e7;
+      border: 1px solid rgba(212, 175, 55, 0.85);
+    }
+
+    .user-details {
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: rgba(10, 20, 42, 0.78);
+      font-size: 12px;
+    }
+    .user-details summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: #e2c76b;
+      list-style: pointer;
+    }
+    .user-list {
+      margin: 10px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .user-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      border: 1px solid rgba(248, 113, 113, 0.45);
-      background: rgba(127, 29, 29, 0.35);
-      border-radius: 10px;
-      padding: 8px 10px;
-      margin-bottom: 8px;
-      font-size: 12px;
+      padding: 8px 0;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
       word-break: break-all;
     }
+    .user-row:first-child { border-top: 0; padding-top: 0; }
+    .user-email { font-weight: 700; color: #f8fafc; font-size: 12px; }
+    .user-sub { color: #cbd5e1; font-size: 11px; margin-top: 2px; }
+    .unique-pill {
+      display: inline-block;
+      background: rgba(212, 175, 55, 0.18);
+      border: 1px solid rgba(212, 175, 55, 0.55);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+
     .hist-item {
       border: 1px solid rgba(212, 175, 55, 0.4);
       border-radius: 14px;
@@ -180,8 +229,22 @@
       <button id="logoutBtn" class="secondary" type="button">Logout</button>
 
       <div class="section-box">
-        <h3>Blocked Users</h3>
-        <div id="blockedList" class="meta">लोड होत आहे...</div>
+        <div class="tab-bar" role="tablist">
+          <button id="tabBlockedBtn" class="tab-btn active" type="button" role="tab" aria-selected="true">
+            Blocked Users
+          </button>
+          <button id="tabAllUsersBtn" class="tab-btn" type="button" role="tab" aria-selected="false">
+            All Users
+          </button>
+        </div>
+
+        <div id="blockedTabPanel">
+          <div id="blockedUsersContainer" class="meta">लोड होत आहे...</div>
+        </div>
+
+        <div id="allUsersTabPanel" class="hidden">
+          <div id="allUsersContainer" class="meta">लोड होत आहे...</div>
+        </div>
       </div>
 
       <div class="section-box">
@@ -225,7 +288,13 @@
     const saveBtn = document.getElementById("saveBtn");
     const msgEl = document.getElementById("msg");
     const errEl = document.getElementById("err");
-    const blockedListEl = document.getElementById("blockedList");
+
+    const tabBlockedBtn = document.getElementById("tabBlockedBtn");
+    const tabAllUsersBtn = document.getElementById("tabAllUsersBtn");
+    const blockedTabPanel = document.getElementById("blockedTabPanel");
+    const allUsersTabPanel = document.getElementById("allUsersTabPanel");
+    const blockedUsersContainer = document.getElementById("blockedUsersContainer");
+    const allUsersContainer = document.getElementById("allUsersContainer");
     const historyListEl = document.getElementById("historyList");
 
     const titleEl = document.getElementById("title");
@@ -241,6 +310,9 @@
     let latestClicksData = null;
     let latestUsersData = null;
     let latestBlockedData = {};
+    let activeUserTab = "blocked"; // "blocked" | "all"
+    let blockedDetailsOpen = false;
+    let allUsersDetailsOpen = false;
 
     function isValidHttpsUrl(raw) {
       try {
@@ -304,50 +376,156 @@
       return entries;
     }
 
-    function summarizeEntryClicks(clicksData, dt, entryKey) {
-      const entryObj = clicksData?.[dt]?.[entryKey] || {};
-      return ["link1", "link2", "link3"].map((lk, idx) => {
-        const usersMap = entryObj?.[lk] || {};
-        let clicks = 0;
-        let users = 0;
-        for (const cnt of Object.values(usersMap)) {
-          const n = Number(cnt) || 0;
-          if (n > 0) {
-            clicks += n;
-            users += 1;
+    /**
+     * रिपीट क्लिक्स न मोजता प्रत्येक युजरचे एकूण Unique Clicks मोजतो.
+     * clicks/{date}/{entryKey}/{linkKey}/{uid} = count
+     * प्रत्येक (date + entryKey + linkKey) साठी uid ने >= 1 क्लिक केले असल्यास 1 unique click मोजला जातो.
+     */
+    function computeUniqueClicksByUser(clicksData) {
+      const uniqueMap = {}; // uid -> uniqueCount
+      if (!clicksData || typeof clicksData !== "object") return uniqueMap;
+
+      for (const [, dayObj] of Object.entries(clicksData)) {
+        if (!dayObj || typeof dayObj !== "object") continue;
+        for (const [, entryObj] of Object.entries(dayObj)) {
+          if (!entryObj || typeof entryObj !== "object") continue;
+          for (const [, linkUsers] of Object.entries(entryObj)) {
+            if (!linkUsers || typeof linkUsers !== "object") continue;
+            for (const [uid, cnt] of Object.entries(linkUsers)) {
+              if (Number(cnt) > 0) {
+                uniqueMap[uid] = (uniqueMap[uid] || 0) + 1;
+              }
+            }
           }
         }
-        return { linkKey: lk, label: `Link ${idx + 1}`, clicks, users };
-      });
+      }
+      return uniqueMap;
     }
 
-    function renderBlockedUsers() {
-      const entries = Object.entries(latestBlockedData || {});
-      if (!entries.length) {
-        blockedListEl.textContent = "कोणताही युजर ब्लॉक नाही.";
+    function collectAllUserRecords(usersData, blockedData, clicksData) {
+      const uniqueClicksMap = computeUniqueClicksByUser(clicksData);
+      const uidSet = new Set([
+        ...Object.keys(usersData || {}),
+        ...Object.keys(blockedData || {}),
+        ...Object.keys(uniqueClicksMap)
+      ]);
+
+      const records = [];
+      for (const uid of uidSet) {
+        const uInfo = usersData?.[uid] || {};
+        const bInfo = blockedData?.[uid] || {};
+        const email = uInfo.email || bInfo.email || uid;
+        const isBlocked = Boolean(blockedData?.[uid]);
+        const uniqueClicks = uniqueClicksMap[uid] || 0;
+        const lastClickAt = Number(uInfo.lastClickAt) || 0;
+        records.push({ uid, email, isBlocked, uniqueClicks, lastClickAt });
+      }
+
+      records.sort((a, b) => b.uniqueClicks - a.uniqueClicks || a.email.localeCompare(b.email));
+      return records;
+    }
+
+    function setUserTab(tabName) {
+      activeUserTab = tabName;
+      const isBlockedTab = tabName === "blocked";
+      tabBlockedBtn.classList.toggle("active", isBlockedTab);
+      tabAllUsersBtn.classList.toggle("active", !isBlockedTab);
+      tabBlockedBtn.setAttribute("aria-selected", String(isBlockedTab));
+      tabAllUsersBtn.setAttribute("aria-selected", String(!isBlockedTab));
+      blockedTabPanel.classList.toggle("hidden", !isBlockedTab);
+      allUsersTabPanel.classList.toggle("hidden", isBlockedTab);
+    }
+
+    function renderUsersDropdownPanel({
+      container,
+      records,
+      summaryText,
+      emptyText,
+      isOpen,
+      onToggle
+    }) {
+      container.innerHTML = "";
+
+      const details = document.createElement("details");
+      details.className = "user-details";
+      details.open = Boolean(isOpen);
+
+      const summary = document.createElement("summary");
+      summary.textContent = `Details (${records.length}) — ${summaryText}`;
+      details.appendChild(summary);
+
+      details.addEventListener("toggle", () => {
+        onToggle(details.open);
+      });
+
+      if (!records.length) {
+        const emptyDiv = document.createElement("div");
+        emptyDiv.className = "meta";
+        emptyDiv.style.margin = "10px 0 0";
+        emptyDiv.textContent = emptyText;
+        details.appendChild(emptyDiv);
+        container.appendChild(details);
         return;
       }
 
-      blockedListEl.innerHTML = "";
-      for (const [uid, info] of entries) {
-        const email = info?.email || latestUsersData?.[uid]?.email || uid;
-        const row = document.createElement("div");
-        row.className = "blocked-item";
+      const ul = document.createElement("ul");
+      ul.className = "user-list";
 
-        const text = document.createElement("div");
-        text.innerHTML = `<strong>${escapeHtml(email)}</strong><div class="meta" style="margin:2px 0 0;">UID: ${escapeHtml(uid)}</div>`;
+      for (const rec of records) {
+        const li = document.createElement("li");
+        li.className = "user-row";
+
+        const infoDiv = document.createElement("div");
+        const statusBadge = rec.isBlocked ? `<span class="blocked-badge">Blocked</span>` : "";
+        const lastSeen = rec.lastClickAt ? ` • शेवटचा क्लिक: ${escapeHtml(formatTime(rec.lastClickAt))}` : "";
+        infoDiv.innerHTML = `
+          <div class="user-email">${escapeHtml(rec.email)}${statusBadge}<span class="unique-pill">${rec.uniqueClicks} unique clicks</span></div>
+          <div class="user-sub">UID: ${escapeHtml(rec.uid)}${lastSeen}</div>
+        `;
 
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "small success";
-        btn.style.margin = "0";
-        btn.textContent = "Unblock";
-        btn.addEventListener("click", () => toggleBlockUser(auth.currentUser, uid, email, false));
+        btn.className = `mini ${rec.isBlocked ? "success" : "danger"}`;
+        btn.textContent = rec.isBlocked ? "Unblock" : "Block";
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          toggleBlockUser(auth.currentUser, rec.uid, rec.email, !rec.isBlocked);
+        });
 
-        row.appendChild(text);
-        row.appendChild(btn);
-        blockedListEl.appendChild(row);
+        li.appendChild(infoDiv);
+        li.appendChild(btn);
+        ul.appendChild(li);
       }
+
+      details.appendChild(ul);
+      container.appendChild(details);
+    }
+
+    function renderUserTabs() {
+      const allRecords = collectAllUserRecords(
+        latestUsersData || {},
+        latestBlockedData || {},
+        latestClicksData || {}
+      );
+      const blockedRecords = allRecords.filter((r) => r.isBlocked);
+
+      renderUsersDropdownPanel({
+        container: blockedUsersContainer,
+        records: blockedRecords,
+        summaryText: "ब्लॉक युजर्स पाहण्यासाठी क्लिक करा",
+        emptyText: "कोणताही युजर ब्लॉक नाही.",
+        isOpen: blockedDetailsOpen,
+        onToggle: (open) => { blockedDetailsOpen = open; }
+      });
+
+      renderUsersDropdownPanel({
+        container: allUsersContainer,
+        records: allRecords,
+        summaryText: "सर्व युजर्स व unique clicks पाहण्यासाठी क्लिक करा",
+        emptyText: "अजून कोणताही युजर नोंदवलेला नाही.",
+        isOpen: allUsersDetailsOpen,
+        onToggle: (open) => { allUsersDetailsOpen = open; }
+      });
     }
 
     async function toggleBlockUser(user, uid, email, shouldBlock) {
@@ -381,12 +559,24 @@
           delete latestBlockedData[uid];
         }
 
-        renderBlockedUsers();
+        renderUserTabs();
         renderHistoryCards(user);
         msgEl.textContent = `${email} ${shouldBlock ? "ब्लॉक" : "अनलॉक"} झाला.`;
       } catch (e) {
         errEl.textContent = e?.message || `${actionLabel} करता आला नाही.`;
       }
+    }
+
+    function summarizeEntryClicks(clicksData, dt, entryKey) {
+      const entryObj = clicksData?.[dt]?.[entryKey] || {};
+      return ["link1", "link2", "link3"].map((lk, idx) => {
+        const usersMap = entryObj?.[lk] || {};
+        let uniqueUsers = 0;
+        for (const cnt of Object.values(usersMap)) {
+          if (Number(cnt) > 0) uniqueUsers += 1;
+        }
+        return { linkKey: lk, label: `Link ${idx + 1}`, uniqueUsers };
+      });
     }
 
     function buildLinkUserDetails(clicksData, usersData, dt, entryKey, linkKey) {
@@ -413,12 +603,12 @@
       const ul = document.createElement("ul");
       ul.className = "link-details-list";
 
-      for (const [uid, cnt] of entries) {
+      for (const [uid] of entries) {
         const email = usersData?.[uid]?.email || uid;
         const isBlocked = Boolean(latestBlockedData?.[uid]);
 
         const li = document.createElement("li");
-        li.innerHTML = `${escapeHtml(email)} <strong>(${Number(cnt)})</strong>${isBlocked ? `<span class="blocked-badge">Blocked</span>` : ""}`;
+        li.innerHTML = `${escapeHtml(email)} <span class="unique-pill">Unique ✓</span>${isBlocked ? `<span class="blocked-badge">Blocked</span>` : ""}`;
 
         const btn = document.createElement("button");
         btn.type = "button";
@@ -627,14 +817,14 @@
         ].filter(([, , u, n]) => u || n);
 
         for (const [lk, idx, u, n] of linkRows) {
-          const stat = linkStatsMap[lk] || { clicks: 0, users: 0 };
+          const stat = linkStatsMap[lk] || { uniqueUsers: 0 };
           const rowDiv = document.createElement("div");
           rowDiv.className = "hist-row";
 
           const linkHtml = isValidHttpsUrl(u)
             ? `<a href="${escapeHtml(u.trim())}" target="_blank" rel="noopener">Link ${idx}</a>`
             : `<span>Link ${idx}</span>`;
-          const statHtml = `<span class="meta" style="margin:0 0 0 6px;">(${stat.clicks} clicks • ${stat.users} users)</span>`;
+          const statHtml = `<span class="meta" style="margin:0 0 0 6px;">(${stat.uniqueUsers} unique users)</span>`;
           const noteHtml = n ? `<span class="hist-note">— ${escapeHtml(n)}</span>` : "";
           rowDiv.innerHTML = `${linkHtml}${statHtml}${noteHtml}`;
 
@@ -753,7 +943,7 @@
       latestUsersData = usersData;
       latestBlockedData = blockedData;
 
-      renderBlockedUsers();
+      renderUserTabs();
 
       try {
         renderHistoryCards(user);
@@ -776,6 +966,9 @@
       );
     }
 
+    tabBlockedBtn.addEventListener("click", () => setUserTab("blocked"));
+    tabAllUsersBtn.addEventListener("click", () => setUserTab("all"));
+
     onAuthStateChanged(auth, async (user) => {
       clearStatus();
       const loggedIn = Boolean(user);
@@ -784,6 +977,7 @@
       if (loggedIn) {
         activeUser.textContent = `Logged in: ${user.email}`;
         if (!dateEl.value) dateEl.value = todayLocalIsoDate();
+        setUserTab(activeUserTab);
         await loadExistingTask(user);
         await loadAdminHistory(user);
       }
