@@ -124,7 +124,7 @@
     .user-row {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
       gap: 8px;
       padding: 8px 0;
       border-top: 1px solid rgba(148, 163, 184, 0.2);
@@ -133,6 +133,10 @@
     .user-row:first-child { border-top: 0; padding-top: 0; }
     .user-email { font-weight: 700; color: #f8fafc; font-size: 12px; }
     .user-sub { color: #cbd5e1; font-size: 11px; margin-top: 2px; }
+    .user-click-details { margin: 4px 0 0; font-size: 11px; color: #cbd5e1; }
+    .user-click-details summary { cursor: pointer; font-weight: 600; color: #e2c76b; display: inline-block; }
+    .user-click-list { margin: 4px 0 0 14px; padding: 0; color: #e2e8f0; }
+    .user-click-list li { margin: 3px 0; }
     .unique-pill {
       display: inline-block;
       background: rgba(212, 175, 55, 0.18);
@@ -397,6 +401,41 @@
       return statsMap;
     }
 
+    function collectAllUserLogsByUid(clickLogsData) {
+      const logsByUid = {};
+      if (!clickLogsData || typeof clickLogsData !== "object") return logsByUid;
+
+      for (const [dt, dayObj] of Object.entries(clickLogsData)) {
+        if (!dayObj || typeof dayObj !== "object") continue;
+        for (const [entryKey, entryObj] of Object.entries(dayObj)) {
+          if (!entryObj || typeof entryObj !== "object") continue;
+          for (const [linkKey, usersMap] of Object.entries(entryObj)) {
+            if (!usersMap || typeof usersMap !== "object") continue;
+            for (const [uid, pushMap] of Object.entries(usersMap)) {
+              if (!pushMap || typeof pushMap !== "object") continue;
+              if (!logsByUid[uid]) logsByUid[uid] = [];
+              for (const logItem of Object.values(pushMap)) {
+                const ts = Number(logItem?.clickedAt) || 0;
+                if (ts > 0) {
+                  logsByUid[uid].push({
+                    clickedAt: ts,
+                    date: dt,
+                    entryKey,
+                    linkKey
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+
+      for (const uid of Object.keys(logsByUid)) {
+        logsByUid[uid].sort((a, b) => b.clickedAt - a.clickedAt);
+      }
+      return logsByUid;
+    }
+
     function collectAllUserRecords(usersData, blockedData, clicksData) {
       const clicksMap = computeClicksByUser(clicksData);
       const uidSet = new Set([
@@ -432,7 +471,41 @@
       allUsersTabPanel.classList.toggle("hidden", isBlockedTab);
     }
 
-    function renderUsersDropdownPanel({ container, records, summaryText, emptyText, isOpen, onToggle }) {
+    function buildUserClickHistoryDetails(uid, logsByUid) {
+      const logs = logsByUid?.[uid] || [];
+      const details = document.createElement("details");
+      details.className = "user-click-details";
+
+      const summary = document.createElement("summary");
+      summary.textContent = logs.length ? `Click Details (${logs.length})` : "Click Details";
+      details.appendChild(summary);
+
+      if (!logs.length) {
+        const emptyDiv = document.createElement("div");
+        emptyDiv.className = "user-click-list";
+        emptyDiv.textContent = "तपशीलवार क्लिक हिस्ट्री उपलब्ध नाही.";
+        details.appendChild(emptyDiv);
+        return details;
+      }
+
+      const ul = document.createElement("ul");
+      ul.className = "user-click-list";
+
+      for (const item of logs) {
+        const li = document.createElement("li");
+        const dtLabel = formatDateLabel(item.date || new Date(item.clickedAt).toISOString().slice(0, 10));
+        const tLabel = formatTime(item.clickedAt);
+        const linkLabel = item.linkKey ? item.linkKey.replace("link", "Link ") : "Link";
+        const entryPart = item.entryKey && item.entryKey !== "current" ? ` • ${item.entryKey}` : "";
+        li.textContent = `${dtLabel} • ${tLabel} — ${linkLabel}${entryPart}`;
+        ul.appendChild(li);
+      }
+
+      details.appendChild(ul);
+      return details;
+    }
+
+    function renderUsersDropdownPanel({ container, records, summaryText, emptyText, isOpen, onToggle, logsByUid }) {
       container.innerHTML = "";
 
       const details = document.createElement("details");
@@ -471,6 +544,7 @@
           <div class="user-email">${escapeHtml(rec.email)}${statusBadge}<span class="unique-pill">${rec.uniqueClicks} unique • ${rec.totalClicks} total</span></div>
           ${lastSeen}
         `;
+        infoDiv.appendChild(buildUserClickHistoryDetails(rec.uid, logsByUid));
 
         const blockBtn = document.createElement("button");
         blockBtn.type = "button";
@@ -497,6 +571,7 @@
         latestClicksData || {}
       );
       const blockedRecords = allRecords.filter((r) => r.isBlocked);
+      const logsByUid = collectAllUserLogsByUid(latestClickLogsData || {});
 
       renderUsersDropdownPanel({
         container: blockedUsersContainer,
@@ -504,7 +579,8 @@
         summaryText: "ब्लॉक युजर्स पाहण्यासाठी क्लिक करा",
         emptyText: "कोणताही युजर ब्लॉक नाही.",
         isOpen: blockedDetailsOpen,
-        onToggle: (open) => { blockedDetailsOpen = open; }
+        onToggle: (open) => { blockedDetailsOpen = open; },
+        logsByUid
       });
 
       renderUsersDropdownPanel({
@@ -513,7 +589,8 @@
         summaryText: "सर्व युजर्स पाहण्यासाठी क्लिक करा",
         emptyText: "अजून कोणताही युजर नोंदवलेला नाही.",
         isOpen: allUsersDetailsOpen,
-        onToggle: (open) => { allUsersDetailsOpen = open; }
+        onToggle: (open) => { allUsersDetailsOpen = open; },
+        logsByUid
       });
     }
 
