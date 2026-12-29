@@ -564,6 +564,7 @@
 
         openTagEditorUids.delete(uid);
         renderUserTabs();
+        renderHistoryCards(user);
         msgEl.textContent = cleanTag ? `${email} साठी "${cleanTag}" टॅग सेव्ह झाला.` : `${email} चा टॅग काढला.`;
       } catch (e) {
         errEl.textContent = e?.message || "टॅग सेव्ह करता आला नाही.";
@@ -841,9 +842,11 @@
       for (const [uid, cnt] of entries) {
         const email = usersData?.[uid]?.email || uid;
         const isBlocked = Boolean(latestBlockedData?.[uid]);
+        const tag = getUserTagValue(uid);
+        const tagBadge = tag ? `<span class="user-tag-badge">${escapeHtml(tag)}</span>` : "";
 
         const li = document.createElement("li");
-        li.innerHTML = `${escapeHtml(email)} <strong>(${Number(cnt)} clicks)</strong>${isBlocked ? `<span class="blocked-badge">Blocked</span>` : ""}`;
+        li.innerHTML = `${escapeHtml(email)}${tagBadge} <strong>(${Number(cnt)} clicks)</strong>${isBlocked ? `<span class="blocked-badge">Blocked</span>` : ""}`;
 
         const btn = document.createElement("button");
         btn.type = "button";
