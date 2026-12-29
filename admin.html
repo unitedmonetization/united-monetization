@@ -89,7 +89,6 @@
     .blocked-badge { background: #fee2e2; color: #991b1b; font-size: 11px; padding: 1px 6px; border-radius: 5px; margin-left: 5px; font-weight: 600; }
     .section-box { margin-top: 20px; border-top: 1px solid rgba(212, 175, 55, 0.35); padding-top: 14px; }
 
-    /* Tabs */
     .tab-bar { display: flex; gap: 8px; margin-bottom: 10px; }
     .tab-btn {
       flex: 1;
@@ -164,7 +163,7 @@
     .link-details { margin: 2px 0 6px 6px; font-size: 12px; color: #cbd5e1; }
     .link-details summary { cursor: pointer; font-weight: 600; color: #e2c76b; display: inline-block; }
     .link-details-list { margin: 4px 0 0 14px; padding: 0; color: #f8fafc; }
-    .link-details-list li { margin: 4px 0; word-break: break-all; }
+    .link-details-list li { margin: 6px 0; word-break: break-all; }
     .inline-edit-box {
       margin-top: 10px;
       padding: 10px;
@@ -305,6 +304,7 @@
 
     let latestHistData = null;
     let latestClicksData = null;
+    let latestClickLogsData = {};
     let latestUsersData = null;
     let latestBlockedData = {};
     let activeUserTab = "blocked";
@@ -609,8 +609,23 @@
         btn.className = `mini ${isBlocked ? "success" : "danger"}`;
         btn.textContent = isBlocked ? "Unblock" : "Block";
         btn.addEventListener("click", () => toggleBlockUser(auth.currentUser, uid, email, !isBlocked));
-
         li.appendChild(btn);
+
+        const logsMap = latestClickLogsData?.[dt]?.[entryKey]?.[linkKey]?.[uid] || {};
+        const logTimes = Object.values(logsMap)
+          .map((x) => Number(x?.clickedAt) || 0)
+          .filter((ts) => ts > 0)
+          .sort((a, b) => b - a);
+
+        if (logTimes.length) {
+          const timeDiv = document.createElement("div");
+          timeDiv.className = "user-sub";
+          timeDiv.textContent = logTimes
+            .map((ts) => `${formatDateLabel(new Date(ts).toISOString().slice(0, 10))} • ${formatTime(ts)}`)
+            .join(", ");
+          li.appendChild(timeDiv);
+        }
+
         ul.appendChild(li);
       }
 
@@ -910,16 +925,18 @@
     async function loadAdminHistory(user) {
       let histData = null;
       let clicksData = {};
+      let clickLogsData = {};
       let usersData = {};
       let blockedData = {};
 
       try {
         const idToken = await user.getIdToken();
-        const [resHist, resClicks, resUsers, resBlocked] = await Promise.all([
+        const [resHist, resClicks, resUsers, resBlocked, resLogs] = await Promise.all([
           fetch(`${BASE_URL}/history.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/clicks.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
-          fetch(`${BASE_URL}/blocked_users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" })
+          fetch(`${BASE_URL}/blocked_users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
+          fetch(`${BASE_URL}/click_logs.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" })
         ]);
         if (!resHist.ok) throw new Error(`HTTP ${resHist.status}`);
 
@@ -927,6 +944,7 @@
         clicksData = resClicks.ok ? await resClicks.json() : {};
         usersData = resUsers.ok ? await resUsers.json() : {};
         blockedData = resBlocked.ok ? (await resBlocked.json()) || {} : {};
+        clickLogsData = resLogs.ok ? (await resLogs.json()) || {} : {};
       } catch (e) {
         historyListEl.textContent = `हिस्ट्री लोड झाली नाही: ${e?.message || ""}`;
         return;
@@ -934,6 +952,7 @@
 
       latestHistData = histData;
       latestClicksData = clicksData;
+      latestClickLogsData = clickLogsData;
       latestUsersData = usersData;
       latestBlockedData = blockedData;
 
