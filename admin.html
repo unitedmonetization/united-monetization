@@ -65,7 +65,7 @@
       background: rgba(10, 20, 42, 0.75);
     }
     .link-group label { margin-top: 0; }
-    .link-group input { margin-bottom: 6px; background: rgba(8, 15, 32, 0.85); }
+    .link-group input { margin-bottom: 0; background: rgba(8, 15, 32, 0.85); }
     button {
       background: linear-gradient(135deg, #1d3557 0%, #0f172a 100%);
       color: #fef9e7;
@@ -136,7 +136,7 @@
     .user-click-details { margin: 4px 0 0; font-size: 11px; color: #cbd5e1; }
     .user-click-details summary { cursor: pointer; font-weight: 600; color: #e2c76b; display: inline-block; }
     .user-click-list { margin: 4px 0 0 14px; padding: 0; color: #e2e8f0; }
-    .user-click-list li { margin: 3px 0; }
+    .user-click-list li { margin: 4px 0; line-height: 1.4; }
     .unique-pill {
       display: inline-block;
       background: rgba(212, 175, 55, 0.18);
@@ -163,7 +163,6 @@
     .hist-title { font-size: 13px; color: #cbd5e1; margin: 3px 0 6px; }
     .hist-row { font-size: 12px; color: #f1f5f9; margin: 6px 0; word-break: break-all; }
     .hist-row a { color: #e2c76b; }
-    .hist-note { color: #cbd5e1; font-style: italic; margin-left: 4px; }
     .link-details { margin: 2px 0 6px 6px; font-size: 12px; color: #cbd5e1; }
     .link-details summary { cursor: pointer; font-weight: 600; color: #e2c76b; display: inline-block; }
     .link-details-list { margin: 4px 0 0 14px; padding: 0; color: #f8fafc; }
@@ -210,19 +209,16 @@
       <div class="link-group">
         <label for="url1">Link 1 (https:// only)</label>
         <input type="url" id="url1" placeholder="https://example.com/1" />
-        <input type="text" id="note1" placeholder="Link 1 Text / Note (Admin History only)" />
       </div>
 
       <div class="link-group">
         <label for="url2">Link 2 (https:// only)</label>
         <input type="url" id="url2" placeholder="https://example.com/2" />
-        <input type="text" id="note2" placeholder="Link 2 Text / Note (Admin History only)" />
       </div>
 
       <div class="link-group">
         <label for="url3">Link 3 (https:// only)</label>
         <input type="url" id="url3" placeholder="https://example.com/3" />
-        <input type="text" id="note3" placeholder="Link 3 Text / Note (Admin History only)" />
       </div>
 
       <button id="saveBtn" type="button">Publish Task (Timestamp)</button>
@@ -302,9 +298,6 @@
     const url1El = document.getElementById("url1");
     const url2El = document.getElementById("url2");
     const url3El = document.getElementById("url3");
-    const note1El = document.getElementById("note1");
-    const note2El = document.getElementById("note2");
-    const note3El = document.getElementById("note3");
 
     let latestHistData = null;
     let latestClicksData = null;
@@ -383,6 +376,28 @@
         if (v && typeof v === "object" && (v.title || v.url1 || v.url2 || v.url3)) entries.push([k, v]);
       }
       return entries;
+    }
+
+    function buildTaskMetaMap(histData) {
+      const metaMap = {};
+      if (!histData || typeof histData !== "object") return metaMap;
+
+      for (const [dt, dayObj] of Object.entries(histData)) {
+        for (const [entryKey, item] of normalizeDayMap(dayObj)) {
+          const updatedAt = Number(item?.updatedAt) || 0;
+          const taskDate = item?.date || dt;
+          const taskDateLabel = item?.dateLabel || formatDateLabel(taskDate);
+          const taskTimeLabel = item?.timeLabel || (updatedAt ? formatTime(updatedAt) : "");
+          metaMap[`${dt}::${entryKey}`] = {
+            title: item?.title || "",
+            taskDate,
+            taskDateLabel,
+            taskTimeLabel,
+            updatedAt
+          };
+        }
+      }
+      return metaMap;
     }
 
     function computeClicksByUser(clicksData) {
@@ -479,7 +494,7 @@
       allUsersTabPanel.classList.toggle("hidden", isBlockedTab);
     }
 
-    function buildUserClickHistoryDetails(uid, logsByUid) {
+    function buildUserClickHistoryDetails(uid, logsByUid, taskMetaMap) {
       const logs = logsByUid?.[uid] || [];
       const details = document.createElement("details");
       details.className = "user-click-details";
@@ -505,9 +520,13 @@
         const dtLabel = formatDateLabel(clickedDateStr);
         const tLabel = formatTime(item.clickedAt);
         const linkLabel = item.linkKey ? item.linkKey.replace("link", "Link ") : "Link";
-        const taskDatePart = item.date && item.date !== clickedDateStr ? ` • Task: ${formatDateLabel(item.date)}` : "";
-        const entryPart = item.entryKey && item.entryKey !== "current" ? ` • ${item.entryKey}` : "";
-        li.textContent = `${dtLabel} • ${tLabel} — ${linkLabel}${taskDatePart}${entryPart}`;
+
+        const meta = taskMetaMap?.[`${item.date}::${item.entryKey}`];
+        const taskDateText = meta?.taskDateLabel || (item.date ? formatDateLabel(item.date) : "");
+        const taskTimeText = meta?.taskTimeLabel ? ` • ${meta.taskTimeLabel}` : "";
+        const taskInfo = taskDateText ? ` (Task: ${taskDateText}${taskTimeText})` : "";
+
+        li.textContent = `${dtLabel} • ${tLabel} — ${linkLabel}${taskInfo}`;
         ul.appendChild(li);
       }
 
@@ -515,7 +534,7 @@
       return details;
     }
 
-    function renderUsersDropdownPanel({ container, records, summaryText, emptyText, isOpen, onToggle, logsByUid }) {
+    function renderUsersDropdownPanel({ container, records, summaryText, emptyText, isOpen, onToggle, logsByUid, taskMetaMap }) {
       container.innerHTML = "";
 
       const details = document.createElement("details");
@@ -554,7 +573,7 @@
           <div class="user-email">${escapeHtml(rec.email)}${statusBadge}<span class="unique-pill">${rec.uniqueClicks} unique • ${rec.totalClicks} total</span></div>
           ${lastSeen}
         `;
-        infoDiv.appendChild(buildUserClickHistoryDetails(rec.uid, logsByUid));
+        infoDiv.appendChild(buildUserClickHistoryDetails(rec.uid, logsByUid, taskMetaMap));
 
         const blockBtn = document.createElement("button");
         blockBtn.type = "button";
@@ -582,6 +601,7 @@
       );
       const blockedRecords = allRecords.filter((r) => r.isBlocked);
       const logsByUid = collectAllUserLogsByUid(latestClickLogsData || {});
+      const taskMetaMap = buildTaskMetaMap(latestHistData || {});
 
       renderUsersDropdownPanel({
         container: blockedUsersContainer,
@@ -590,7 +610,8 @@
         emptyText: "कोणताही युजर ब्लॉक नाही.",
         isOpen: blockedDetailsOpen,
         onToggle: (open) => { blockedDetailsOpen = open; },
-        logsByUid
+        logsByUid,
+        taskMetaMap
       });
 
       renderUsersDropdownPanel({
@@ -600,7 +621,8 @@
         emptyText: "अजून कोणताही युजर नोंदवलेला नाही.",
         isOpen: allUsersDetailsOpen,
         onToggle: (open) => { allUsersDetailsOpen = open; },
-        logsByUid
+        logsByUid,
+        taskMetaMap
       });
     }
 
@@ -744,9 +766,6 @@
       const url1 = inlineForm.url1.value.trim();
       const url2 = inlineForm.url2.value.trim();
       const url3 = inlineForm.url3.value.trim();
-      const note1 = inlineForm.note1.value.trim();
-      const note2 = inlineForm.note2.value.trim();
-      const note3 = inlineForm.note3.value.trim();
 
       if (!title || !date || !isValidHttpsUrl(url1)) {
         inlineErrEl.textContent = "Title, Date आणि किमान Link 1 (https://) भरा.";
@@ -767,7 +786,7 @@
         const dateLabel = formatDateLabel(date);
 
         const publicPayload = { title, date, dateLabel, timeLabel: keptTimeLabel, url1, url2, url3, updatedAt };
-        const historyPayload = { ...publicPayload, note1, note2, note3, edited: true, editedAt: Date.now() };
+        const historyPayload = { ...publicPayload, edited: true, editedAt: Date.now() };
 
         const sendJson = (path, method, bodyObj) =>
           fetch(`${BASE_URL}/${path}.json?auth=${encodeURIComponent(idToken)}`, {
@@ -834,8 +853,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               title: null, date: null, dateLabel: null, timeLabel: null,
-              url1: null, url2: null, url3: null,
-              note1: null, note2: null, note3: null, updatedAt: null
+              url1: null, url2: null, url3: null, updatedAt: null
             }),
             cache: "no-store"
           });
@@ -907,12 +925,12 @@
         `;
 
         const linkRows = [
-          ["link1", 1, item.url1, item.note1],
-          ["link2", 2, item.url2, item.note2],
-          ["link3", 3, item.url3, item.note3]
-        ].filter(([, , u, n]) => u || n);
+          ["link1", 1, item.url1],
+          ["link2", 2, item.url2],
+          ["link3", 3, item.url3]
+        ].filter(([, , u]) => u);
 
-        for (const [lk, idx, u, n] of linkRows) {
+        for (const [lk, idx, u] of linkRows) {
           const stat = linkStatsMap[lk] || { totalClicks: 0, uniqueUsers: 0 };
           const rowDiv = document.createElement("div");
           rowDiv.className = "hist-row";
@@ -921,8 +939,7 @@
             ? `<a href="${escapeHtml(u.trim())}" target="_blank" rel="noopener">Link ${idx}</a>`
             : `<span>Link ${idx}</span>`;
           const statHtml = `<span class="meta" style="margin:0 0 0 6px;">(${stat.totalClicks} clicks • ${stat.uniqueUsers} unique)</span>`;
-          const noteHtml = n ? `<span class="hist-note">— ${escapeHtml(n)}</span>` : "";
-          rowDiv.innerHTML = `${linkHtml}${statHtml}${noteHtml}`;
+          rowDiv.innerHTML = `${linkHtml}${statHtml}`;
 
           const detailsNode = buildLinkUserDetails(clicksData, usersData, dt, entryKey, lk);
           if (detailsNode instanceof Node) {
@@ -953,15 +970,12 @@
           <input type="text" data-field="title" value="${escapeHtml(item.title || "")}" />
           <label>Date</label>
           <input type="date" data-field="date" value="${escapeHtml(item.date || dt)}" />
-          <label>Link 1 & Note</label>
+          <label>Link 1</label>
           <input type="url" data-field="url1" value="${escapeHtml(item.url1 || "")}" placeholder="https://..." />
-          <input type="text" data-field="note1" value="${escapeHtml(item.note1 || "")}" placeholder="Admin note 1" />
-          <label>Link 2 & Note</label>
+          <label>Link 2</label>
           <input type="url" data-field="url2" value="${escapeHtml(item.url2 || "")}" placeholder="https://..." />
-          <input type="text" data-field="note2" value="${escapeHtml(item.note2 || "")}" placeholder="Admin note 2" />
-          <label>Link 3 & Note</label>
+          <label>Link 3</label>
           <input type="url" data-field="url3" value="${escapeHtml(item.url3 || "")}" placeholder="https://..." />
-          <input type="text" data-field="note3" value="${escapeHtml(item.note3 || "")}" placeholder="Admin note 3" />
           <div class="inline-err" data-field="err"></div>
         `;
 
@@ -980,10 +994,7 @@
           date: editBox.querySelector('[data-field="date"]'),
           url1: editBox.querySelector('[data-field="url1"]'),
           url2: editBox.querySelector('[data-field="url2"]'),
-          url3: editBox.querySelector('[data-field="url3"]'),
-          note1: editBox.querySelector('[data-field="note1"]'),
-          note2: editBox.querySelector('[data-field="note2"]'),
-          note3: editBox.querySelector('[data-field="note3"]')
+          url3: editBox.querySelector('[data-field="url3"]')
         };
         const inlineErrEl = editBox.querySelector('[data-field="err"]');
 
@@ -1112,9 +1123,6 @@
       const url1 = url1El.value.trim();
       const url2 = url2El.value.trim();
       const url3 = url3El.value.trim();
-      const note1 = note1El.value.trim();
-      const note2 = note2El.value.trim();
-      const note3 = note3El.value.trim();
 
       if (!title || !date || !isValidHttpsUrl(url1)) {
         errEl.textContent = "Title, Date आणि किमान Link 1 (https://) भरा.";
@@ -1138,7 +1146,7 @@
         const dateLabel = formatDateLabel(date);
 
         const publicPayload = { title, date, dateLabel, timeLabel, url1, url2, url3, updatedAt };
-        const historyPayload = { ...publicPayload, note1, note2, note3 };
+        const historyPayload = { ...publicPayload };
 
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 12000);
