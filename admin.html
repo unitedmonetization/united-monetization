@@ -345,6 +345,14 @@
       return `${y}-${m}-${day}`;
     }
 
+    function formatLocalIsoDate(ts) {
+      const d = new Date(ts);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
     function formatDateLabel(dateStr) {
       if (!dateStr) return "";
       const [y, m, d] = String(dateStr).split("-").map(Number);
@@ -493,11 +501,13 @@
 
       for (const item of logs) {
         const li = document.createElement("li");
-        const dtLabel = formatDateLabel(item.date || new Date(item.clickedAt).toISOString().slice(0, 10));
+        const clickedDateStr = formatLocalIsoDate(item.clickedAt);
+        const dtLabel = formatDateLabel(clickedDateStr);
         const tLabel = formatTime(item.clickedAt);
         const linkLabel = item.linkKey ? item.linkKey.replace("link", "Link ") : "Link";
+        const taskDatePart = item.date && item.date !== clickedDateStr ? ` • Task: ${formatDateLabel(item.date)}` : "";
         const entryPart = item.entryKey && item.entryKey !== "current" ? ` • ${item.entryKey}` : "";
-        li.textContent = `${dtLabel} • ${tLabel} — ${linkLabel}${entryPart}`;
+        li.textContent = `${dtLabel} • ${tLabel} — ${linkLabel}${taskDatePart}${entryPart}`;
         ul.appendChild(li);
       }
 
@@ -698,7 +708,7 @@
           const timeDiv = document.createElement("div");
           timeDiv.className = "user-sub";
           timeDiv.textContent = logTimes
-            .map((ts) => `${formatDateLabel(new Date(ts).toISOString().slice(0, 10))} • ${formatTime(ts)}`)
+            .map((ts) => `${formatDateLabel(formatLocalIsoDate(ts))} • ${formatTime(ts)}`)
             .join(", ");
           li.appendChild(timeDiv);
         }
