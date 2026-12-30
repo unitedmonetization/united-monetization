@@ -45,7 +45,7 @@
     .brand-subtitle { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: #e2c76b; }
     h2, h3 { color: #f8fafc; }
     label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; color: #e2e8f0; }
-    input, button {
+    input, select, button {
       width: 100%;
       padding: 11px;
       margin: 6px 0 8px;
@@ -56,6 +56,24 @@
       font-family: inherit;
       background: rgba(8, 15, 32, 0.78);
       color: #f8fafc;
+    }
+    .filter-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .filter-bar input {
+      flex: 1 1 180px;
+      margin: 0;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    .filter-bar select {
+      flex: 0 1 150px;
+      margin: 0;
+      padding: 8px 10px;
+      font-size: 13px;
     }
     .link-group {
       border: 1px solid rgba(212, 175, 55, 0.35);
@@ -265,6 +283,15 @@
         </div>
 
         <div id="allUsersTabPanel" class="hidden">
+          <div class="filter-bar">
+            <input type="search" id="userSearchInput" placeholder="Email किंवा Tag शोधा..." />
+            <select id="userTagFilter">
+              <option value="ALL">All Users</option>
+              <option value="TAGGED">Tagged Only</option>
+              <option value="UNTAGGED">Untagged Only</option>
+              <option value="BLOCKED">Blocked Only</option>
+            </select>
+          </div>
           <div id="allUsersContainer" class="meta">लोड होत आहे...</div>
         </div>
       </div>
@@ -315,6 +342,8 @@
     const tabAllUsersBtn = document.getElementById("tabAllUsersBtn");
     const blockedTabPanel = document.getElementById("blockedTabPanel");
     const allUsersTabPanel = document.getElementById("allUsersTabPanel");
+    const userSearchInput = document.getElementById("userSearchInput");
+    const userTagFilter = document.getElementById("userTagFilter");
     const blockedUsersContainer = document.getElementById("blockedUsersContainer");
     const allUsersContainer = document.getElementById("allUsersContainer");
     const historyListEl = document.getElementById("historyList");
@@ -334,6 +363,8 @@
     let activeUserTab = "blocked";
     let blockedDetailsOpen = false;
     let allUsersDetailsOpen = false;
+    let userSearchQuery = "";
+    let userFilterMode = "ALL";
     const openTagEditorUids = new Set();
 
     function isValidHttpsUrl(raw) {
@@ -519,6 +550,49 @@
 
       records.sort((a, b) => b.uniqueClicks - a.uniqueClicks || b.totalClicks - a.totalClicks || a.email.localeCompare(b.email));
       return records;
+    }
+
+    function syncTagFilterOptions(allRecords) {
+      const prevVal = userFilterMode;
+      const uniqueTags = Array.from(
+        new Set(allRecords.map((r) => r.tag).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b));
+
+      userTagFilter.innerHTML = `
+        <option value="ALL">All Users</option>
+        <option value="TAGGED">Tagged Only</option>
+        <option value="UNTAGGED">Untagged Only</option>
+        <option value="BLOCKED">Blocked Only</option>
+      `;
+
+      for (const t of uniqueTags) {
+        const opt = document.createElement("option");
+        opt.value = `TAG:${t}`;
+        opt.textContent = `Tag: ${t}`;
+        userTagFilter.appendChild(opt);
+      }
+
+      const validValues = new Set(["ALL", "TAGGED", "UNTAGGED", "BLOCKED", ...uniqueTags.map((t) => `TAG:${t}`)]);
+      userFilterMode = validValues.has(prevVal) ? prevVal : "ALL";
+      userTagFilter.value = userFilterMode;
+    }
+
+    function filterAllUserRecords(allRecords) {
+      const q = String(userSearchQuery || "").trim().toLowerCase();
+      return allRecords.filter((rec) => {
+        if (userFilterMode === "TAGGED" && !rec.tag) return false;
+        if (userFilterMode === "UNTAGGED" && rec.tag) return false;
+        if (userFilterMode === "BLOCKED" && !rec.isBlocked) return false;
+        if (userFilterMode.startsWith("TAG:")) {
+          const targetTag = userFilterMode.slice(4);
+          if (rec.tag !== targetTag) return false;
+        }
+        if (q) {
+          const hay = `${rec.email} ${rec.tag}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
     }
 
     function setUserTab(tabName) {
@@ -732,7 +806,10 @@
         latestBlockedData || {},
         latestClicksData || {}
       );
+      syncTagFilterOptions(allRecords);
+
       const blockedRecords = allRecords.filter((r) => r.isBlocked);
+      const filteredRecords = filterAllUserRecords(allRecords);
       const logsByUid = collectAllUserLogsByUid(latestClickLogsData || {});
       const taskMetaMap = buildTaskMetaMap(latestHistData || {});
 
@@ -747,12 +824,13 @@
         taskMetaMap
       });
 
+      const hasFilter = Boolean(userSearchQuery.trim()) || userFilterMode !== "ALL";
       renderUsersDropdownPanel({
         container: allUsersContainer,
-        records: allRecords,
-        summaryText: "सर्व युजर्स पाहण्यासाठी क्लिक करा",
-        emptyText: "अजून कोणताही युजर नोंदवलेला नाही.",
-        isOpen: allUsersDetailsOpen,
+        records: filteredRecords,
+        summaryText: hasFilter ? `फिल्टर (${allRecords.length} पैकी)` : "सर्व युजर्स पाहण्यासाठी क्लिक करा",
+        emptyText: hasFilter ? "या फिल्टरनुसार कोणताही युजर सापडला नाही." : "अजून कोणताही युजर नोंदवलेला नाही.",
+        isOpen: allUsersDetailsOpen || hasFilter,
         onToggle: (open) => { allUsersDetailsOpen = open; },
         logsByUid,
         taskMetaMap
@@ -1218,6 +1296,14 @@
 
     tabBlockedBtn.addEventListener("click", () => setUserTab("blocked"));
     tabAllUsersBtn.addEventListener("click", () => setUserTab("all"));
+    userSearchInput.addEventListener("input", () => {
+      userSearchQuery = userSearchInput.value;
+      renderUserTabs();
+    });
+    userTagFilter.addEventListener("change", () => {
+      userFilterMode = userTagFilter.value;
+      renderUserTabs();
+    });
 
     onAuthStateChanged(auth, async (user) => {
       clearStatus();
