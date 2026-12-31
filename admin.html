@@ -43,7 +43,7 @@
     }
     .brand-title { margin: 0; font-size: 22px; font-weight: 800; color: #f8fafc; letter-spacing: 0.2px; }
     .brand-subtitle { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: #e2c76b; }
-    h2, h3 { color: #f8fafc; }
+    h2, h3 { color: #f8fafc; margin-bottom: 6px; }
     label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; color: #e2e8f0; }
     input, select, button {
       width: 100%;
@@ -56,6 +56,27 @@
       font-family: inherit;
       background: rgba(8, 15, 32, 0.78);
       color: #f8fafc;
+    }
+    .csv-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .csv-btn {
+      width: auto;
+      margin: 0;
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+      background: #334155;
+      border: 1px solid rgba(212, 175, 55, 0.45);
+      color: #f8fafc;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      box-shadow: none;
     }
     .filter-bar {
       display: flex;
@@ -255,9 +276,14 @@
       <button id="saveBtn" type="button">Publish Task (Timestamp)</button>
       <button id="logoutBtn" class="secondary" type="button">Logout</button>
 
-      <!-- Registration data of all users (Above Daily Task data of all users) -->
+      <!-- Registration data of all users -->
       <div class="section-box">
         <h3>Registration data of all users</h3>
+        <div class="csv-bar">
+          <button id="exportRegBtn" class="csv-btn" type="button">Export CSV (Excel)</button>
+          <label class="csv-btn" for="importRegFile">Import CSV</label>
+          <input id="importRegFile" type="file" accept=".csv,text/csv" class="hidden" />
+        </div>
         <div class="filter-bar">
           <input type="search" id="regSearchInput" placeholder="Name, Email, Mobile किंवा Channel शोधा..." />
         </div>
@@ -267,6 +293,11 @@
       <!-- Daily Task data of all users -->
       <div class="section-box">
         <h3>Daily Task data of all users</h3>
+        <div class="csv-bar">
+          <button id="exportUsersBtn" class="csv-btn" type="button">Export CSV (Excel)</button>
+          <label class="csv-btn" for="importTagsFile">Import Tags CSV</label>
+          <input id="importTagsFile" type="file" accept=".csv,text/csv" class="hidden" />
+        </div>
         <div class="filter-bar">
           <input type="search" id="userSearchInput" placeholder="Email किंवा Tag शोधा..." />
           <select id="userTagFilter">
@@ -321,8 +352,13 @@
     const msgEl = document.getElementById("msg");
     const errEl = document.getElementById("err");
 
+    const exportRegBtn = document.getElementById("exportRegBtn");
+    const importRegFile = document.getElementById("importRegFile");
     const regSearchInput = document.getElementById("regSearchInput");
     const registrationsContainer = document.getElementById("registrationsContainer");
+
+    const exportUsersBtn = document.getElementById("exportUsersBtn");
+    const importTagsFile = document.getElementById("importTagsFile");
     const userSearchInput = document.getElementById("userSearchInput");
     const userTagFilter = document.getElementById("userTagFilter");
     const allUsersContainer = document.getElementById("allUsersContainer");
@@ -371,6 +407,67 @@
     function clearStatus() {
       msgEl.textContent = "";
       errEl.textContent = "";
+    }
+
+    function csvEscape(val) {
+      const s = String(val ?? "");
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    function downloadCsv(filename, headers, rows) {
+      const lines = [
+        headers.map(csvEscape).join(","),
+        ...rows.map((r) => r.map(csvEscape).join(","))
+      ];
+      const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function parseCsvText(text) {
+      const rows = [];
+      let row = [];
+      let cell = "";
+      let inQuotes = false;
+      const src = String(text || "").replace(/^\uFEFF/, "");
+
+      for (let i = 0; i < src.length; i++) {
+        const ch = src[i];
+        const next = src[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') { cell += '"'; i++; }
+          else if (ch === '"') { inQuotes = false; }
+          else { cell += ch; }
+        } else if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ",") {
+          row.push(cell); cell = "";
+        } else if (ch === "\n" || (ch === "\r" && next === "\n")) {
+          if (ch === "\r") i++;
+          row.push(cell); rows.push(row);
+          row = []; cell = "";
+        } else if (ch === "\r") {
+          row.push(cell); rows.push(row);
+          row = []; cell = "";
+        } else {
+          cell += ch;
+        }
+      }
+      if (cell.length || row.length) {
+        row.push(cell);
+        rows.push(row);
+      }
+      if (!rows.length) return [];
+      const headers = rows[0].map((h) => h.trim());
+      return rows.slice(1)
+        .filter((r) => r.some((c) => String(c || "").trim() !== ""))
+        .map((r) => Object.fromEntries(headers.map((h, idx) => [h, (r[idx] ?? "").trim()])));
     }
 
     function todayLocalIsoDate() {
@@ -507,6 +604,115 @@
       if (!raw) return "";
       if (typeof raw === "string") return raw.trim();
       return String(raw.tag || "").trim();
+    }
+
+    function exportRegistrationsCsv() {
+      const records = Object.entries(latestRegistrationsData || {})
+        .filter(([, v]) => v && typeof v === "object")
+        .map(([uid, v]) => ({ uid, ...v }));
+
+      const headers = [
+        "uid", "email", "fullName", "dob", "gender", "mobile",
+        "channelName", "channelLink", "videoLink1", "videoLink2", "videoLink3", "submittedAt"
+      ];
+      const rows = records.map((r) => headers.map((h) => r[h] ?? ""));
+      downloadCsv(`registration_data_${todayLocalIsoDate()}.csv`, headers, rows);
+    }
+
+    function exportAllUsersCsv() {
+      const records = collectAllUserRecords(
+        latestUsersData || {},
+        latestBlockedData || {},
+        latestClicksData || {}
+      );
+      const headers = ["uid", "email", "tag", "isBlocked", "uniqueClicks", "totalClicks", "lastClickAt"];
+      const rows = records.map((r) => [
+        r.uid, r.email, r.tag, r.isBlocked ? "TRUE" : "FALSE",
+        r.uniqueClicks, r.totalClicks, r.lastClickAt || ""
+      ]);
+      downloadCsv(`daily_task_users_${todayLocalIsoDate()}.csv`, headers, rows);
+    }
+
+    async function importRegistrationsFromFile(user, file) {
+      if (!user || !file) return;
+      clearStatus();
+      try {
+        const idToken = await user.getIdToken(true);
+        const items = parseCsvText(await file.text());
+        let imported = 0;
+
+        for (const item of items) {
+          const uid = item.uid;
+          if (!uid) continue;
+          const payload = {
+            uid,
+            email: item.email || "",
+            fullName: item.fullName || "",
+            dob: item.dob || "",
+            gender: item.gender || "",
+            mobile: item.mobile || "",
+            channelName: item.channelName || "",
+            channelLink: item.channelLink || "",
+            videoLink1: item.videoLink1 || "",
+            videoLink2: item.videoLink2 || "",
+            videoLink3: item.videoLink3 || "",
+            submittedAt: Number(item.submittedAt) || Date.now()
+          };
+          const res = await fetch(
+            `${BASE_URL}/registrations/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(idToken)}`,
+            { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), cache: "no-store" }
+          );
+          if (!res.ok) throw new Error(`HTTP ${res.status} (${uid})`);
+          latestRegistrationsData[uid] = payload;
+          imported += 1;
+        }
+
+        renderRegistrations();
+        renderAllUsers();
+        msgEl.textContent = `${imported} रजिस्ट्रेशन रेकॉर्ड्स इम्पोर्ट झाले.`;
+      } catch (e) {
+        errEl.textContent = e?.message || "Import करता आला नाही.";
+      }
+    }
+
+    async function importTagsFromFile(user, file) {
+      if (!user || !file) return;
+      clearStatus();
+      try {
+        const idToken = await user.getIdToken(true);
+        const items = parseCsvText(await file.text());
+        let updated = 0;
+
+        for (const item of items) {
+          const uid = item.uid;
+          if (!uid) continue;
+          const cleanTag = String(item.tag || "").trim().slice(0, 24);
+          const url = `${BASE_URL}/user_tags/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(idToken)}`;
+          const res = cleanTag
+            ? await fetch(url, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ tag: cleanTag, email: item.email || "", updatedAt: Date.now() }),
+                cache: "no-store"
+              })
+            : await fetch(url, { method: "DELETE", cache: "no-store" });
+          if (!res.ok) throw new Error(`HTTP ${res.status} (${uid})`);
+
+          if (cleanTag) {
+            latestUserTagsData[uid] = { tag: cleanTag, email: item.email || "", updatedAt: Date.now() };
+          } else {
+            delete latestUserTagsData[uid];
+          }
+          updated += 1;
+        }
+
+        renderRegistrations();
+        renderAllUsers();
+        renderHistoryCards(user);
+        msgEl.textContent = `${updated} युजर्सचे टॅग्स इम्पोर्ट झाले.`;
+      } catch (e) {
+        errEl.textContent = e?.message || "Tags import करता आले नाहीत.";
+      }
     }
 
     async function deleteRegistration(user, uid, labelEmail) {
@@ -1389,6 +1595,20 @@
         )
       );
     }
+
+    exportRegBtn.addEventListener("click", exportRegistrationsCsv);
+    importRegFile.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (file) await importRegistrationsFromFile(auth.currentUser, file);
+    });
+
+    exportUsersBtn.addEventListener("click", exportAllUsersCsv);
+    importTagsFile.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (file) await importTagsFromFile(auth.currentUser, file);
+    });
 
     regSearchInput.addEventListener("input", () => {
       regSearchQuery = regSearchInput.value;
