@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>United Monetization - Daily Task Portal</title>
+  <title>United Monetization - Registration & Daily Task Portal</title>
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#0f172a" />
   <style>
@@ -176,7 +176,7 @@
     <!-- Auth Box -->
     <div id="authBox">
       <h2 id="authTitle">User Login</h2>
-      <div class="meta">टास्क पाहण्यासाठी आणि क्लिक काउंट नोंदवण्यासाठी लॉगिन करा.</div>
+      <div class="meta">टास्क पाहण्यासाठी लॉगिन करा.</div>
 
       <label for="authEmail">Email</label>
       <input type="email" id="authEmail" placeholder="you@example.com" />
@@ -186,7 +186,7 @@
 
       <button id="loginBtn" class="btn" type="button">Login</button>
       <button id="signupBtn" class="btn secondary" type="button">Create Account (Sign Up)</button>
-      <button id="forgotBtn" class="btn link-btn" type="button">Forgot Password? (Reset Link पाठवा)</button>
+      <button id="forgotBtn" class="btn link-btn" type="button">Forgot Password? (Send Reset Link)</button>
 
       <div id="authMsg" class="msg"></div>
       <div id="authErr" class="err"></div>
@@ -199,13 +199,13 @@
       <div id="regVerifyBanner" class="warn hidden">
         रजिस्ट्रेशन फॉर्म सबमिट करण्यासाठी आधी तुमचा ईमेल verify करा.
         <div class="row-btns">
-          <button id="regResendVerifyBtn" class="btn secondary" type="button">Verification Link पुन्हा पाठवा</button>
+          <button id="regResendVerifyBtn" class="btn secondary" type="button">Resend Verification Link</button>
           <button id="regRecheckVerifyBtn" class="btn" type="button">Verify झाले (Refresh)</button>
         </div>
       </div>
 
       <h2>United Monetization Registration Form</h2>
-      <div class="meta">हा फॉर्म फक्त एकदाच भरावा लागतो. तुमचा लॉगिन ईमेल आपोआप सेव्ह होईल.</div>
+      <div class="meta">या फॉर्ममध्ये अचूक माहिती भरा. तुमचा लॉगिन ईमेल यूट्यूब चॅनेलचा असल्याबाबत खात्री करा.</div>
 
       <label for="regName">Full Name *</label>
       <input type="text" id="regName" placeholder="तुमचे पूर्ण नाव" required />
@@ -222,10 +222,10 @@
       </select>
 
       <label for="regMobile">Mobile Number *</label>
-      <input type="tel" id="regMobile" placeholder="उदा. 8108928281" required />
+      <input type="tel" id="regMobile" placeholder="मोबाईल क्रमांक" required />
 
       <label for="regChannelName">YouTube Channel Name *</label>
-      <input type="text" id="regChannelName" placeholder="तुमच्या चॅनेलचे नाव" required />
+      <input type="text" id="regChannelName" placeholder="तुमच्या चॅनलचे नाव" required />
 
       <label for="regChannelLink">YouTube Channel Link *</label>
       <input type="url" id="regChannelLink" placeholder="https://youtube.com/@yourchannel" required />
