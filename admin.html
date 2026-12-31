@@ -259,7 +259,7 @@
       <div class="section-box">
         <h3>Registration Forms of All Users</h3>
         <div class="filter-bar">
-          <input type="search" id="regSearchInput" placeholder="Name, Email, Phone किंवा Channel शोधा..." />
+          <input type="search" id="regSearchInput" placeholder="Name, Email, Mobile किंवा Channel शोधा..." />
         </div>
         <div id="registrationsContainer" class="meta">लोड होत आहे...</div>
       </div>
@@ -544,14 +544,19 @@
           uid,
           email: v.email || latestUsersData?.[uid]?.email || uid,
           fullName: v.fullName || "",
-          phone: v.phone || "",
-          channel: v.channel || "",
-          note: v.note || "",
+          dob: v.dob || "",
+          gender: v.gender || "",
+          mobile: v.mobile || v.phone || "",
+          channelName: v.channelName || v.channel || "",
+          channelLink: v.channelLink || "",
+          videoLink1: v.videoLink1 || "",
+          videoLink2: v.videoLink2 || "",
+          videoLink3: v.videoLink3 || "",
           submittedAt: Number(v.submittedAt) || 0
         }))
         .filter((rec) => {
           if (!q) return true;
-          const hay = `${rec.email} ${rec.fullName} ${rec.phone} ${rec.channel} ${rec.note}`.toLowerCase();
+          const hay = `${rec.email} ${rec.fullName} ${rec.mobile} ${rec.channelName} ${rec.gender}`.toLowerCase();
           return hay.includes(q);
         })
         .sort((a, b) => b.submittedAt - a.submittedAt || a.email.localeCompare(b.email));
@@ -594,11 +599,22 @@
           ? `${escapeHtml(formatDateLabel(formatLocalIsoDate(rec.submittedAt)))} • ${escapeHtml(formatTime(rec.submittedAt))}`
           : "";
 
+        const channelLinkHtml = isValidHttpsUrl(rec.channelLink)
+          ? ` • <a href="${escapeHtml(rec.channelLink.trim())}" target="_blank" rel="noopener" style="color:#e2c76b;">Channel Link</a>`
+          : "";
+
+        const videoLinks = [
+          isValidHttpsUrl(rec.videoLink1) ? `<a href="${escapeHtml(rec.videoLink1.trim())}" target="_blank" rel="noopener" style="color:#e2c76b;">Video 1</a>` : "",
+          isValidHttpsUrl(rec.videoLink2) ? `<a href="${escapeHtml(rec.videoLink2.trim())}" target="_blank" rel="noopener" style="color:#e2c76b;">Video 2</a>` : "",
+          isValidHttpsUrl(rec.videoLink3) ? `<a href="${escapeHtml(rec.videoLink3.trim())}" target="_blank" rel="noopener" style="color:#e2c76b;">Video 3</a>` : ""
+        ].filter(Boolean).join(" • ");
+
         const infoDiv = document.createElement("div");
         infoDiv.innerHTML = `
           <div class="user-email">${escapeHtml(rec.fullName || "No Name")} — ${escapeHtml(rec.email)}${tagBadge}</div>
-          <div class="user-sub">Phone: ${escapeHtml(rec.phone || "-")}${rec.channel ? ` • Channel: ${escapeHtml(rec.channel)}` : ""}</div>
-          ${rec.note ? `<div class="user-sub">Note: ${escapeHtml(rec.note)}</div>` : ""}
+          <div class="user-sub">DOB: ${escapeHtml(rec.dob || "-")} • Gender: ${escapeHtml(rec.gender || "-")} • Mobile: ${escapeHtml(rec.mobile || "-")}</div>
+          <div class="user-sub">Channel: ${escapeHtml(rec.channelName || "-")}${channelLinkHtml}</div>
+          ${videoLinks ? `<div class="user-sub">${videoLinks}</div>` : ""}
           ${submittedStr ? `<div class="user-sub">Submitted: ${submittedStr}</div>` : ""}
         `;
 
