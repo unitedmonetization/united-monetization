@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>United Monetization - Registration & Daily Task Portal Admin</title>
+  <title>United Monetization - Daily Task Portal Admin</title>
   <meta name="theme-color" content="#0f172a" />
   <style>
     body {
@@ -216,6 +216,12 @@
     .link-details summary { cursor: pointer; font-weight: 600; color: #e2c76b; display: inline-block; }
     .link-details-list { margin: 4px 0 0 14px; padding: 0; color: #f8fafc; }
     .link-details-list li { margin: 6px 0; word-break: break-all; }
+    .link-sub-heading {
+      font-size: 11px;
+      font-weight: 700;
+      color: #e2c76b;
+      margin: 6px 0 2px;
+    }
     .inline-edit-box {
       margin-top: 10px;
       padding: 10px;
@@ -236,7 +242,7 @@
       <div class="brand-subtitle">Daily Task Portal</div>
     </div>
 
-    <h2>Registration & Daily Task Admin</h2>
+    <h2>Daily Task Admin</h2>
 
     <div id="loginBox">
       <label for="email">Admin Email</label>
@@ -1273,63 +1279,114 @@
 
     function buildLinkUserDetails(clicksData, usersData, dt, entryKey, linkKey) {
       const usersMap = clicksData?.[dt]?.[entryKey]?.[linkKey] || {};
-      const entries = Object.entries(usersMap)
+      const clickedEntries = Object.entries(usersMap)
         .filter(([, cnt]) => Number(cnt) > 0)
         .sort((a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0));
+      const clickedUids = new Set(clickedEntries.map(([uid]) => uid));
+
+      const allRecords = collectAllUserRecords(
+        usersData || {},
+        latestBlockedData || {},
+        latestClicksData || {}
+      );
+      const notClickedRecords = allRecords.filter((rec) => !clickedUids.has(rec.uid));
 
       const details = document.createElement("details");
       details.className = "link-details";
 
       const summary = document.createElement("summary");
-      summary.textContent = "Details";
+      summary.textContent = `Details (${clickedEntries.length} clicked • ${notClickedRecords.length} not clicked)`;
       details.appendChild(summary);
 
-      if (!entries.length) {
-        const emptyDiv = document.createElement("div");
-        emptyDiv.className = "link-details-list";
-        emptyDiv.textContent = "अजून कोणीही क्लिक केले नाही.";
-        details.appendChild(emptyDiv);
-        return details;
-      }
+      const wrap = document.createElement("div");
+      wrap.className = "link-details-list";
 
-      const ul = document.createElement("ul");
-      ul.className = "link-details-list";
+      const clickedHeading = document.createElement("div");
+      clickedHeading.className = "link-sub-heading";
+      clickedHeading.textContent = `Clicked by (${clickedEntries.length})`;
+      wrap.appendChild(clickedHeading);
 
-      for (const [uid, cnt] of entries) {
-        const email = usersData?.[uid]?.email || uid;
-        const isBlocked = Boolean(latestBlockedData?.[uid]);
-        const tag = getUserTagValue(uid);
-        const tagBadge = tag ? `<span class="user-tag-badge">${escapeHtml(tag)}</span>` : "";
+      if (!clickedEntries.length) {
+        const emptyClicked = document.createElement("div");
+        emptyClicked.textContent = "अजून कोणीही क्लिक केले नाही.";
+        wrap.appendChild(emptyClicked);
+      } else {
+        const ulClicked = document.createElement("ul");
+        ulClicked.className = "link-details-list";
 
-        const li = document.createElement("li");
-        li.innerHTML = `${escapeHtml(email)}${tagBadge} <strong>(${Number(cnt)} clicks)</strong>${isBlocked ? `<span class="blocked-badge">Blocked</span>` : ""}`;
+        for (const [uid, cnt] of clickedEntries) {
+          const email = usersData?.[uid]?.email || uid;
+          const isBlocked = Boolean(latestBlockedData?.[uid]);
+          const tag = getUserTagValue(uid);
+          const tagBadge = tag ? `<span class="user-tag-badge">${escapeHtml(tag)}</span>` : "";
 
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `mini ${isBlocked ? "success" : "danger"}`;
-        btn.textContent = isBlocked ? "Unblock" : "Block";
-        btn.addEventListener("click", () => toggleBlockUser(auth.currentUser, uid, email, !isBlocked));
-        li.appendChild(btn);
+          const li = document.createElement("li");
+          li.innerHTML = `${escapeHtml(email)}${tagBadge} <strong>(${Number(cnt)} clicks)</strong>${isBlocked ? `<span class="blocked-badge">Blocked</span>` : ""}`;
 
-        const logsMap = latestClickLogsData?.[dt]?.[entryKey]?.[linkKey]?.[uid] || {};
-        const logTimes = Object.values(logsMap)
-          .map((x) => Number(x?.clickedAt) || 0)
-          .filter((ts) => ts > 0)
-          .sort((a, b) => b - a);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `mini ${isBlocked ? "success" : "danger"}`;
+          btn.textContent = isBlocked ? "Unblock" : "Block";
+          btn.addEventListener("click", () => toggleBlockUser(auth.currentUser, uid, email, !isBlocked));
+          li.appendChild(btn);
 
-        if (logTimes.length) {
-          const timeDiv = document.createElement("div");
-          timeDiv.className = "user-sub";
-          timeDiv.textContent = logTimes
-            .map((ts) => `${formatDateLabel(formatLocalIsoDate(ts))} • ${formatTime(ts)}`)
-            .join(", ");
-          li.appendChild(timeDiv);
+          const logsMap = latestClickLogsData?.[dt]?.[entryKey]?.[linkKey]?.[uid] || {};
+          const logTimes = Object.values(logsMap)
+            .map((x) => Number(x?.clickedAt) || 0)
+            .filter((ts) => ts > 0)
+            .sort((a, b) => b - a);
+
+          if (logTimes.length) {
+            const timeDiv = document.createElement("div");
+            timeDiv.className = "user-sub";
+            timeDiv.textContent = logTimes
+              .map((ts) => `${formatDateLabel(formatLocalIsoDate(ts))} • ${formatTime(ts)}`)
+              .join(", ");
+            li.appendChild(timeDiv);
+          }
+
+          ulClicked.appendChild(li);
         }
-
-        ul.appendChild(li);
+        wrap.appendChild(ulClicked);
       }
 
-      details.appendChild(ul);
+      const notClickedDetails = document.createElement("details");
+      notClickedDetails.className = "user-click-details";
+      const notClickedSummary = document.createElement("summary");
+      notClickedSummary.textContent = `Link not clicked by users (${notClickedRecords.length})`;
+      notClickedDetails.appendChild(notClickedSummary);
+
+      if (!notClickedRecords.length) {
+        const emptyNot = document.createElement("div");
+        emptyNot.className = "user-click-list";
+        emptyNot.textContent = "सर्व युजर्सनी या लिंकवर क्लिक केले आहे.";
+        notClickedDetails.appendChild(emptyNot);
+      } else {
+        const ulNot = document.createElement("ul");
+        ulNot.className = "user-click-list";
+
+        for (const rec of notClickedRecords) {
+          const isBlocked = Boolean(latestBlockedData?.[rec.uid]);
+          const tag = getUserTagValue(rec.uid);
+          const tagBadge = tag ? `<span class="user-tag-badge">${escapeHtml(tag)}</span>` : "";
+
+          const li = document.createElement("li");
+          li.innerHTML = `${escapeHtml(rec.email)}${tagBadge}${isBlocked ? `<span class="blocked-badge">Blocked</span>` : ""}`;
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `mini ${isBlocked ? "success" : "danger"}`;
+          btn.textContent = isBlocked ? "Unblock" : "Block";
+          btn.addEventListener("click", () => toggleBlockUser(auth.currentUser, rec.uid, rec.email, !isBlocked));
+          li.appendChild(btn);
+
+          ulNot.appendChild(li);
+        }
+        notClickedDetails.appendChild(ulNot);
+      }
+
+      wrap.appendChild(notClickedDetails);
+      details.appendChild(wrap);
       return details;
     }
 
