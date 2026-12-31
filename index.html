@@ -48,7 +48,7 @@
     h2, h3 { margin-top: 0; color: #f8fafc; }
     h2 { font-size: 20px; }
     label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; color: #e2e8f0; }
-    input, textarea {
+    input, select {
       width: 100%;
       padding: 11px;
       margin: 6px 0 8px;
@@ -60,7 +60,6 @@
       background: rgba(8, 15, 32, 0.78);
       color: #f8fafc;
     }
-    textarea { min-height: 76px; resize: vertical; }
     .meta { font-size: 13px; color: #cbd5e1; margin: 6px 0 14px; }
     a.btn, button.btn {
       display: block;
@@ -193,7 +192,7 @@
       <div id="authErr" class="err"></div>
     </div>
 
-    <!-- Registration Form Box (Shown once after login until admin deletes it) -->
+    <!-- Registration Form Box -->
     <div id="regBox" class="hidden">
       <div id="regUserBar" class="meta"></div>
 
@@ -205,22 +204,42 @@
         </div>
       </div>
 
-      <h2>Registration Form</h2>
-      <div class="meta">हा फॉर्म फक्त एकदाच भरावा लागतो. सबमिट केल्यावर तुम्हाला टास्क स्क्रीन दिसेल.</div>
+      <h2>United Monetization Registration Form</h2>
+      <div class="meta">हा फॉर्म फक्त एकदाच भरावा लागतो. तुमचा लॉगिन ईमेल आपोआप सेव्ह होईल.</div>
 
       <label for="regName">Full Name *</label>
-      <input type="text" id="regName" placeholder="तुमचे पूर्ण नाव" />
+      <input type="text" id="regName" placeholder="तुमचे पूर्ण नाव" required />
 
-      <label for="regPhone">Phone / WhatsApp Number *</label>
-      <input type="tel" id="regPhone" placeholder="उदा. 9876543210" />
+      <label for="regDob">Date of Birth *</label>
+      <input type="date" id="regDob" required />
 
-      <label for="regChannel">YouTube Channel / Handle</label>
-      <input type="text" id="regChannel" placeholder="उदा. @UnitedMonetization" />
+      <label for="regGender">Gender *</label>
+      <select id="regGender" required>
+        <option value="">Select Gender</option>
+        <option value="Male">Male</option>
+        <option value="Female">Female</option>
+        <option value="Other">Other</option>
+      </select>
 
-      <label for="regNote">Additional Note</label>
-      <textarea id="regNote" placeholder="काही माहिती असल्यास लिहा (ऐच्छिक)"></textarea>
+      <label for="regMobile">Mobile Number *</label>
+      <input type="tel" id="regMobile" placeholder="उदा. 8108928281" required />
 
-      <button id="submitRegBtn" class="btn" type="button">Submit Registration</button>
+      <label for="regChannelName">YouTube Channel Name *</label>
+      <input type="text" id="regChannelName" placeholder="तुमच्या चॅनेलचे नाव" required />
+
+      <label for="regChannelLink">YouTube Channel Link *</label>
+      <input type="url" id="regChannelLink" placeholder="https://youtube.com/@yourchannel" required />
+
+      <label for="regVideo1">Video Link 1 *</label>
+      <input type="url" id="regVideo1" placeholder="https://youtu.be/..." required />
+
+      <label for="regVideo2">Video Link 2 (Optional)</label>
+      <input type="url" id="regVideo2" placeholder="https://youtu.be/... (ऐच्छिक)" />
+
+      <label for="regVideo3">Video Link 3 (Optional)</label>
+      <input type="url" id="regVideo3" placeholder="https://youtu.be/... (ऐच्छिक)" />
+
+      <button id="submitRegBtn" class="btn" type="button">Submit</button>
       <button id="regLogoutBtn" class="btn secondary" type="button">Logout</button>
 
       <div id="regMsg" class="msg"></div>
@@ -310,9 +329,14 @@
     const regUserBar = document.getElementById("regUserBar");
     const regVerifyBanner = document.getElementById("regVerifyBanner");
     const regNameEl = document.getElementById("regName");
-    const regPhoneEl = document.getElementById("regPhone");
-    const regChannelEl = document.getElementById("regChannel");
-    const regNoteEl = document.getElementById("regNote");
+    const regDobEl = document.getElementById("regDob");
+    const regGenderEl = document.getElementById("regGender");
+    const regMobileEl = document.getElementById("regMobile");
+    const regChannelNameEl = document.getElementById("regChannelName");
+    const regChannelLinkEl = document.getElementById("regChannelLink");
+    const regVideo1El = document.getElementById("regVideo1");
+    const regVideo2El = document.getElementById("regVideo2");
+    const regVideo3El = document.getElementById("regVideo3");
     const submitRegBtn = document.getElementById("submitRegBtn");
     const regMsgEl = document.getElementById("regMsg");
     const regErrEl = document.getElementById("regErr");
@@ -735,12 +759,25 @@
       }
 
       const fullName = regNameEl.value.trim();
-      const phone = regPhoneEl.value.trim();
-      const channel = regChannelEl.value.trim();
-      const note = regNoteEl.value.trim();
+      const dob = regDobEl.value;
+      const gender = regGenderEl.value;
+      const mobile = regMobileEl.value.trim();
+      const channelName = regChannelNameEl.value.trim();
+      const channelLink = regChannelLinkEl.value.trim();
+      const videoLink1 = regVideo1El.value.trim();
+      const videoLink2 = regVideo2El.value.trim();
+      const videoLink3 = regVideo3El.value.trim();
 
-      if (!fullName || !phone) {
-        regErrEl.textContent = "कृपया Full Name आणि Phone / WhatsApp Number भरा.";
+      if (!fullName || !dob || !gender || !mobile || !channelName || !channelLink || !videoLink1) {
+        regErrEl.textContent = "कृपया सर्व compulsory (*) fields भरा.";
+        return;
+      }
+      if (!isValidHttpsUrl(channelLink) || !isValidHttpsUrl(videoLink1)) {
+        regErrEl.textContent = "YouTube Channel Link आणि Video Link 1 ही valid https:// असावी.";
+        return;
+      }
+      if ((videoLink2 && !isValidHttpsUrl(videoLink2)) || (videoLink3 && !isValidHttpsUrl(videoLink3))) {
+        regErrEl.textContent = "Video Link 2 किंवा 3 भरल्यास ती valid https:// असावी.";
         return;
       }
 
@@ -755,9 +792,14 @@
           uid: user.uid,
           email: user.email || "",
           fullName,
-          phone,
-          channel,
-          note,
+          dob,
+          gender,
+          mobile,
+          channelName,
+          channelLink,
+          videoLink1,
+          videoLink2,
+          videoLink3,
           submittedAt: Date.now()
         };
 
@@ -795,9 +837,14 @@
         }).catch(() => {});
 
         regNameEl.value = "";
-        regPhoneEl.value = "";
-        regChannelEl.value = "";
-        regNoteEl.value = "";
+        regDobEl.value = "";
+        regGenderEl.value = "";
+        regMobileEl.value = "";
+        regChannelNameEl.value = "";
+        regChannelLinkEl.value = "";
+        regVideo1El.value = "";
+        regVideo2El.value = "";
+        regVideo3El.value = "";
 
         showScreen("task");
         msgEl.textContent = "रजिस्ट्रेशन यशस्वी झाले!";
@@ -806,7 +853,7 @@
         regErrEl.textContent = e?.message || "Submit करता आला नाही.";
       } finally {
         submitRegBtn.disabled = false;
-        submitRegBtn.textContent = "Submit Registration";
+        submitRegBtn.textContent = "Submit";
       }
     });
 
