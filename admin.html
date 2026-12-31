@@ -310,8 +310,14 @@
         <div id="allUsersContainer" class="meta">लोड होत आहे...</div>
       </div>
 
+      <!-- संपूर्ण हिस्ट्री (Admin Only) -->
       <div class="section-box">
         <h3>संपूर्ण हिस्ट्री (Admin Only)</h3>
+        <div class="csv-bar">
+          <button id="exportHistoryBtn" class="csv-btn" type="button">Export CSV (Excel)</button>
+          <label class="csv-btn" for="importHistoryFile">Import CSV</label>
+          <input id="importHistoryFile" type="file" accept=".csv,text/csv" class="hidden" />
+        </div>
         <div id="historyList" class="meta">लोड होत आहे...</div>
       </div>
     </div>
@@ -362,6 +368,9 @@
     const userSearchInput = document.getElementById("userSearchInput");
     const userTagFilter = document.getElementById("userTagFilter");
     const allUsersContainer = document.getElementById("allUsersContainer");
+
+    const exportHistoryBtn = document.getElementById("exportHistoryBtn");
+    const importHistoryFile = document.getElementById("importHistoryFile");
     const historyListEl = document.getElementById("historyList");
 
     const titleEl = document.getElementById("title");
@@ -633,6 +642,36 @@
       downloadCsv(`daily_task_users_${todayLocalIsoDate()}.csv`, headers, rows);
     }
 
+    function exportHistoryCsv() {
+      const data = latestHistData || {};
+      const rows = [];
+      for (const [dt, dayObj] of Object.entries(data)) {
+        for (const [entryKey, item] of normalizeDayMap(dayObj)) {
+          rows.push([
+            dt,
+            entryKey,
+            item?.dateLabel || formatDateLabel(item?.date || dt),
+            item?.timeLabel || formatTime(item?.updatedAt) || "",
+            item?.title || "",
+            item?.url1 || "",
+            item?.note1 || "",
+            item?.url2 || "",
+            item?.note2 || "",
+            item?.url3 || "",
+            item?.note3 || "",
+            item?.updatedAt || "",
+            item?.edited ? "TRUE" : "FALSE"
+          ]);
+        }
+      }
+      rows.sort((a, b) => (Number(b[11]) || 0) - (Number(a[11]) || 0) || String(b[0]).localeCompare(String(a[0])));
+      const headers = [
+        "date", "entryKey", "dateLabel", "timeLabel", "title",
+        "url1", "note1", "url2", "note2", "url3", "note3", "updatedAt", "edited"
+      ];
+      downloadCsv(`history_admin_${todayLocalIsoDate()}.csv`, headers, rows);
+    }
+
     async function importRegistrationsFromFile(user, file) {
       if (!user || !file) return;
       clearStatus();
@@ -712,6 +751,59 @@
         msgEl.textContent = `${updated} युजर्सचे टॅग्स इम्पोर्ट झाले.`;
       } catch (e) {
         errEl.textContent = e?.message || "Tags import करता आले नाहीत.";
+      }
+    }
+
+    async function importHistoryFromFile(user, file) {
+      if (!user || !file) return;
+      clearStatus();
+      try {
+        const idToken = await user.getIdToken(true);
+        const items = parseCsvText(await file.text());
+        let imported = 0;
+
+        for (const item of items) {
+          const dt = item.date;
+          if (!dt) continue;
+          const updatedAt = Number(item.updatedAt) || Date.now();
+          const entryKey = item.entryKey || `t_${updatedAt}`;
+          const dateLabel = item.dateLabel || formatDateLabel(dt);
+          const timeLabel = item.timeLabel || formatTime(updatedAt);
+
+          const payload = {
+            title: item.title || "",
+            date: dt,
+            dateLabel,
+            timeLabel,
+            url1: item.url1 || "",
+            note1: item.note1 || "",
+            url2: item.url2 || "",
+            note2: item.note2 || "",
+            url3: item.url3 || "",
+            note3: item.note3 || "",
+            updatedAt,
+            edited: String(item.edited || "").toUpperCase() === "TRUE"
+          };
+
+          const encDate = encodeURIComponent(dt);
+          const url = entryKey === "legacy"
+            ? `${BASE_URL}/history/${encDate}.json?auth=${encodeURIComponent(idToken)}`
+            : `${BASE_URL}/history/${encDate}/${encodeURIComponent(entryKey)}.json?auth=${encodeURIComponent(idToken)}`;
+
+          const res = await fetch(url, {
+            method: entryKey === "legacy" ? "PATCH" : "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            cache: "no-store"
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status} (${dt})`);
+          imported += 1;
+        }
+
+        await loadAdminHistory(user);
+        msgEl.textContent = `${imported} हिस्ट्री रेकॉर्ड्स इम्पोर्ट झाले.`;
+      } catch (e) {
+        errEl.textContent = e?.message || "History import करता आला नाही.";
       }
     }
 
@@ -1608,6 +1700,13 @@
       const file = e.target.files?.[0];
       e.target.value = "";
       if (file) await importTagsFromFile(auth.currentUser, file);
+    });
+
+    exportHistoryBtn.addEventListener("click", exportHistoryCsv);
+    importHistoryFile.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (file) await importHistoryFromFile(auth.currentUser, file);
     });
 
     regSearchInput.addEventListener("input", () => {
