@@ -48,7 +48,7 @@
     h2, h3 { margin-top: 0; color: #f8fafc; }
     h2 { font-size: 20px; }
     label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; color: #e2e8f0; }
-    input {
+    input, textarea {
       width: 100%;
       padding: 11px;
       margin: 6px 0 8px;
@@ -56,9 +56,11 @@
       border-radius: 10px;
       border: 1px solid rgba(212, 175, 55, 0.35);
       font-size: 15px;
+      font-family: inherit;
       background: rgba(8, 15, 32, 0.78);
       color: #f8fafc;
     }
+    textarea { min-height: 76px; resize: vertical; }
     .meta { font-size: 13px; color: #cbd5e1; margin: 6px 0 14px; }
     a.btn, button.btn {
       display: block;
@@ -175,7 +177,7 @@
     <!-- Auth Box -->
     <div id="authBox">
       <h2 id="authTitle">User Login</h2>
-      <div class="meta">टास्क पाहण्यासाठी लॉगिन करा.</div>
+      <div class="meta">टास्क पाहण्यासाठी आणि क्लिक काउंट नोंदवण्यासाठी लॉगिन करा.</div>
 
       <label for="authEmail">Email</label>
       <input type="email" id="authEmail" placeholder="you@example.com" />
@@ -185,10 +187,44 @@
 
       <button id="loginBtn" class="btn" type="button">Login</button>
       <button id="signupBtn" class="btn secondary" type="button">Create Account (Sign Up)</button>
-      <button id="forgotBtn" class="btn link-btn" type="button">Forgot Password? (Send Reset Link)</button>
+      <button id="forgotBtn" class="btn link-btn" type="button">Forgot Password? (Reset Link पाठवा)</button>
 
       <div id="authMsg" class="msg"></div>
       <div id="authErr" class="err"></div>
+    </div>
+
+    <!-- Registration Form Box (Shown once after login until admin deletes it) -->
+    <div id="regBox" class="hidden">
+      <div id="regUserBar" class="meta"></div>
+
+      <div id="regVerifyBanner" class="warn hidden">
+        रजिस्ट्रेशन फॉर्म सबमिट करण्यासाठी आधी तुमचा ईमेल verify करा.
+        <div class="row-btns">
+          <button id="regResendVerifyBtn" class="btn secondary" type="button">Verification Link पुन्हा पाठवा</button>
+          <button id="regRecheckVerifyBtn" class="btn" type="button">Verify झाले (Refresh)</button>
+        </div>
+      </div>
+
+      <h2>Registration Form</h2>
+      <div class="meta">हा फॉर्म फक्त एकदाच भरावा लागतो. सबमिट केल्यावर तुम्हाला टास्क स्क्रीन दिसेल.</div>
+
+      <label for="regName">Full Name *</label>
+      <input type="text" id="regName" placeholder="तुमचे पूर्ण नाव" />
+
+      <label for="regPhone">Phone / WhatsApp Number *</label>
+      <input type="tel" id="regPhone" placeholder="उदा. 9876543210" />
+
+      <label for="regChannel">YouTube Channel / Handle</label>
+      <input type="text" id="regChannel" placeholder="उदा. @UnitedMonetization" />
+
+      <label for="regNote">Additional Note</label>
+      <textarea id="regNote" placeholder="काही माहिती असल्यास लिहा (ऐच्छिक)"></textarea>
+
+      <button id="submitRegBtn" class="btn" type="button">Submit Registration</button>
+      <button id="regLogoutBtn" class="btn secondary" type="button">Logout</button>
+
+      <div id="regMsg" class="msg"></div>
+      <div id="regErr" class="err"></div>
     </div>
 
     <!-- Task Box -->
@@ -263,14 +299,26 @@
     }
 
     const authBox = document.getElementById("authBox");
+    const regBox = document.getElementById("regBox");
     const taskBox = document.getElementById("taskBox");
+
     const authEmailEl = document.getElementById("authEmail");
     const authPassEl = document.getElementById("authPass");
     const authMsgEl = document.getElementById("authMsg");
     const authErrEl = document.getElementById("authErr");
+
+    const regUserBar = document.getElementById("regUserBar");
+    const regVerifyBanner = document.getElementById("regVerifyBanner");
+    const regNameEl = document.getElementById("regName");
+    const regPhoneEl = document.getElementById("regPhone");
+    const regChannelEl = document.getElementById("regChannel");
+    const regNoteEl = document.getElementById("regNote");
+    const submitRegBtn = document.getElementById("submitRegBtn");
+    const regMsgEl = document.getElementById("regMsg");
+    const regErrEl = document.getElementById("regErr");
+
     const userBar = document.getElementById("userBar");
     const verifyBanner = document.getElementById("verifyBanner");
-
     const titleEl = document.getElementById("taskTitle");
     const dateEl = document.getElementById("taskDate");
     const openBtns = [
@@ -286,6 +334,12 @@
 
     let latestCurData = null;
     let latestWeekData = null;
+
+    function showScreen(screenName) {
+      authBox.classList.toggle("hidden", screenName !== "auth");
+      regBox.classList.toggle("hidden", screenName !== "reg");
+      taskBox.classList.toggle("hidden", screenName !== "task");
+    }
 
     function isValidHttpsUrl(raw) {
       try {
@@ -390,8 +444,24 @@
       latestWeekData = null;
       renderTask(null);
       renderWeekly(null);
+      showScreen("task");
       titleEl.textContent = "खाते ब्लॉक केले आहे";
       errEl.textContent = BLOCKED_MSG;
+    }
+
+    async function checkRegistrationExists(user) {
+      const idToken = await user.getIdToken();
+      const encUid = encodeURIComponent(user.uid);
+      const res = await fetch(
+        `${BASE_URL}/registrations/${encUid}.json?auth=${encodeURIComponent(idToken)}`,
+        { cache: "no-store" }
+      );
+      if (res.status === 401 || res.status === 403) {
+        return { blocked: true, exists: false };
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return { blocked: false, exists: Boolean(data && typeof data === "object") };
     }
 
     async function recordClick(dateStr, entryKey, linkKey) {
@@ -607,27 +677,137 @@
       }
     }
 
+    async function routeLoggedInUser(user) {
+      regUserBar.textContent = `Logged in: ${user.email}`;
+      userBar.textContent = `Logged in: ${user.email}`;
+      regVerifyBanner.classList.toggle("hidden", user.emailVerified);
+      verifyBanner.classList.toggle("hidden", user.emailVerified);
+
+      try {
+        const status = await checkRegistrationExists(user);
+        if (status.blocked) {
+          applyBlockedState();
+          return;
+        }
+        if (!status.exists) {
+          showScreen("reg");
+          return;
+        }
+        showScreen("task");
+        await loadTask();
+      } catch (e) {
+        showScreen("reg");
+        regErrEl.textContent = e?.message || "रजिस्ट्रेशन स्टेटस तपासता आला नाही.";
+      }
+    }
+
     onAuthStateChanged(auth, async (user) => {
       authMsgEl.textContent = "";
       authErrEl.textContent = "";
+      regMsgEl.textContent = "";
+      regErrEl.textContent = "";
       msgEl.textContent = "";
       errEl.textContent = "";
 
-      const loggedIn = Boolean(user);
-      authBox.classList.toggle("hidden", loggedIn);
-      taskBox.classList.toggle("hidden", !loggedIn);
-
-      if (!loggedIn) {
+      if (!user) {
         latestCurData = null;
         latestWeekData = null;
         renderTask(null);
         renderWeekly(null);
+        showScreen("auth");
         return;
       }
 
-      userBar.textContent = `Logged in: ${user.email}`;
-      verifyBanner.classList.toggle("hidden", user.emailVerified);
-      await loadTask();
+      await routeLoggedInUser(user);
+    });
+
+    submitRegBtn.addEventListener("click", async () => {
+      regMsgEl.textContent = "";
+      regErrEl.textContent = "";
+      const user = auth.currentUser;
+      if (!user) return;
+
+      await user.reload().catch(() => {});
+      if (!user.emailVerified) {
+        regVerifyBanner.classList.remove("hidden");
+        regErrEl.textContent = "फॉर्म सबमिट करण्यापूर्वी आधी ईमेल verify करा.";
+        return;
+      }
+
+      const fullName = regNameEl.value.trim();
+      const phone = regPhoneEl.value.trim();
+      const channel = regChannelEl.value.trim();
+      const note = regNoteEl.value.trim();
+
+      if (!fullName || !phone) {
+        regErrEl.textContent = "कृपया Full Name आणि Phone / WhatsApp Number भरा.";
+        return;
+      }
+
+      submitRegBtn.disabled = true;
+      submitRegBtn.textContent = "Submitting...";
+      try {
+        const idToken = await user.getIdToken(true);
+        const encUid = encodeURIComponent(user.uid);
+        const regUrl = `${BASE_URL}/registrations/${encUid}.json?auth=${encodeURIComponent(idToken)}`;
+
+        const payload = {
+          uid: user.uid,
+          email: user.email || "",
+          fullName,
+          phone,
+          channel,
+          note,
+          submittedAt: Date.now()
+        };
+
+        const res = await fetch(regUrl, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          cache: "no-store"
+        });
+
+        if (res.status === 401 || res.status === 403) {
+          const check = await checkRegistrationExists(user).catch(() => ({ blocked: false, exists: false }));
+          if (check.blocked) {
+            applyBlockedState();
+            return;
+          }
+          if (check.exists) {
+            showScreen("task");
+            await loadTask();
+            return;
+          }
+          throw new Error("रजिस्ट्रेशन सबमिट करता आले नाही (Permission denied).");
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        await fetch(`${BASE_URL}/users/${encUid}.json?auth=${encodeURIComponent(idToken)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: user.email || "",
+            emailVerified: true,
+            registeredAt: Date.now()
+          }),
+          keepalive: true
+        }).catch(() => {});
+
+        regNameEl.value = "";
+        regPhoneEl.value = "";
+        regChannelEl.value = "";
+        regNoteEl.value = "";
+
+        showScreen("task");
+        msgEl.textContent = "रजिस्ट्रेशन यशस्वी झाले!";
+        await loadTask();
+      } catch (e) {
+        regErrEl.textContent = e?.message || "Submit करता आला नाही.";
+      } finally {
+        submitRegBtn.disabled = false;
+        submitRegBtn.textContent = "Submit Registration";
+      }
     });
 
     document.getElementById("loginBtn").addEventListener("click", async () => {
@@ -668,15 +848,18 @@
       }
     });
 
-    document.getElementById("resendVerifyBtn").addEventListener("click", async () => {
+    const resendVerifyHandler = async (targetMsgEl) => {
       if (!auth.currentUser) return;
       try {
         await sendEmailVerification(auth.currentUser);
-        msgEl.textContent = "Verification ईमेल पुन्हा पाठवला आहे.";
+        targetMsgEl.textContent = "Verification ईमेल पुन्हा पाठवला आहे.";
       } catch (e) {
         errEl.textContent = e?.message || "ईमेल पाठवता आला नाही.";
       }
-    });
+    };
+
+    document.getElementById("resendVerifyBtn").addEventListener("click", () => resendVerifyHandler(msgEl));
+    document.getElementById("regResendVerifyBtn").addEventListener("click", () => resendVerifyHandler(regMsgEl));
 
     document.getElementById("recheckVerifyBtn").addEventListener("click", async () => {
       if (!auth.currentUser) return;
@@ -687,8 +870,16 @@
       renderWeekly(latestWeekData);
     });
 
+    document.getElementById("regRecheckVerifyBtn").addEventListener("click", async () => {
+      if (!auth.currentUser) return;
+      await auth.currentUser.reload();
+      regVerifyBanner.classList.toggle("hidden", auth.currentUser.emailVerified);
+      regMsgEl.textContent = auth.currentUser.emailVerified ? "ईमेल verify झाला! आता फॉर्म भरा." : "अजून verify झालेला नाही.";
+    });
+
     document.getElementById("logoutBtn").addEventListener("click", () => signOut(auth));
-    document.getElementById("refreshBtn").addEventListener("click", loadTask);
+    document.getElementById("regLogoutBtn").addEventListener("click", () => signOut(auth));
+    document.getElementById("refreshBtn").addEventListener("click", () => routeLoggedInUser(auth.currentUser));
   </script>
 </body>
 </html>
