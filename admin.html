@@ -144,7 +144,7 @@
     }
     .user-row:first-child { border-top: 0; padding-top: 0; }
     .user-email { font-weight: 700; color: #f8fafc; font-size: 12px; }
-    .user-sub { color: #cbd5e1; font-size: 11px; margin-top: 2px; }
+    .user-sub { color: #cbd5e1; font-size: 11px; margin-top: 2px; line-height: 1.45; }
     .user-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
     .tag-edit-box {
       display: flex;
@@ -255,6 +255,16 @@
       <button id="saveBtn" type="button">Publish Task (Timestamp)</button>
       <button id="logoutBtn" class="secondary" type="button">Logout</button>
 
+      <!-- Registration Forms of All Users (Above All Users) -->
+      <div class="section-box">
+        <h3>Registration Forms of All Users</h3>
+        <div class="filter-bar">
+          <input type="search" id="regSearchInput" placeholder="Name, Email, Phone किंवा Channel शोधा..." />
+        </div>
+        <div id="registrationsContainer" class="meta">लोड होत आहे...</div>
+      </div>
+
+      <!-- All Users -->
       <div class="section-box">
         <h3>All Users</h3>
         <div class="filter-bar">
@@ -311,6 +321,8 @@
     const msgEl = document.getElementById("msg");
     const errEl = document.getElementById("err");
 
+    const regSearchInput = document.getElementById("regSearchInput");
+    const registrationsContainer = document.getElementById("registrationsContainer");
     const userSearchInput = document.getElementById("userSearchInput");
     const userTagFilter = document.getElementById("userTagFilter");
     const allUsersContainer = document.getElementById("allUsersContainer");
@@ -331,6 +343,9 @@
     let latestUsersData = null;
     let latestBlockedData = {};
     let latestUserTagsData = {};
+    let latestRegistrationsData = {};
+    let regDetailsOpen = false;
+    let regSearchQuery = "";
     let allUsersDetailsOpen = false;
     let userSearchQuery = "";
     let userFilterMode = "ALL";
@@ -494,13 +509,125 @@
       return String(raw.tag || "").trim();
     }
 
+    async function deleteRegistration(user, uid, labelEmail) {
+      if (!user || !uid) return;
+      if (!confirm(`${labelEmail || uid} चा रजिस्ट्रेशन फॉर्म डिलीट करायचा आहे का? (युजरला पुन्हा फॉर्म भरावा लागेल)`)) return;
+
+      clearStatus();
+      try {
+        const idToken = await user.getIdToken(true);
+        const encUid = encodeURIComponent(uid);
+        const res = await fetch(`${BASE_URL}/registrations/${encUid}.json?auth=${encodeURIComponent(idToken)}`, {
+          method: "DELETE",
+          cache: "no-store"
+        });
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson?.error || `HTTP ${res.status}`);
+        }
+
+        delete latestRegistrationsData[uid];
+        renderRegistrations();
+        msgEl.textContent = `${labelEmail || uid} चा रजिस्ट्रेशन डेटा डिलीट झाला.`;
+      } catch (e) {
+        errEl.textContent = e?.message || "Delete करता आला नाही.";
+      }
+    }
+
+    function renderRegistrations() {
+      const regMap = latestRegistrationsData || {};
+      const q = String(regSearchQuery || "").trim().toLowerCase();
+
+      const records = Object.entries(regMap)
+        .filter(([, v]) => v && typeof v === "object")
+        .map(([uid, v]) => ({
+          uid,
+          email: v.email || latestUsersData?.[uid]?.email || uid,
+          fullName: v.fullName || "",
+          phone: v.phone || "",
+          channel: v.channel || "",
+          note: v.note || "",
+          submittedAt: Number(v.submittedAt) || 0
+        }))
+        .filter((rec) => {
+          if (!q) return true;
+          const hay = `${rec.email} ${rec.fullName} ${rec.phone} ${rec.channel} ${rec.note}`.toLowerCase();
+          return hay.includes(q);
+        })
+        .sort((a, b) => b.submittedAt - a.submittedAt || a.email.localeCompare(b.email));
+
+      registrationsContainer.innerHTML = "";
+      const details = document.createElement("details");
+      details.className = "user-details";
+      details.open = Boolean(regDetailsOpen || q);
+
+      const summary = document.createElement("summary");
+      summary.textContent = q
+        ? `Details (${records.length}) — सर्च रिझल्ट्स`
+        : `Details (${records.length}) — सर्व रजिस्ट्रेशन फॉर्म्स पाहण्यासाठी क्लिक करा`;
+      details.appendChild(summary);
+
+      details.addEventListener("toggle", () => {
+        regDetailsOpen = details.open;
+      });
+
+      if (!records.length) {
+        const emptyDiv = document.createElement("div");
+        emptyDiv.className = "meta";
+        emptyDiv.style.margin = "10px 0 0";
+        emptyDiv.textContent = q ? "या सर्चनुसार कोणताही रजिस्ट्रेशन डेटा सापडला नाही." : "अजून कोणताही रजिस्ट्रेशन फॉर्म आलेला नाही.";
+        details.appendChild(emptyDiv);
+        registrationsContainer.appendChild(details);
+        return;
+      }
+
+      const ul = document.createElement("ul");
+      ul.className = "user-list";
+
+      for (const rec of records) {
+        const li = document.createElement("li");
+        li.className = "user-row";
+
+        const tag = getUserTagValue(rec.uid);
+        const tagBadge = tag ? `<span class="user-tag-badge">${escapeHtml(tag)}</span>` : "";
+        const submittedStr = rec.submittedAt
+          ? `${escapeHtml(formatDateLabel(formatLocalIsoDate(rec.submittedAt)))} • ${escapeHtml(formatTime(rec.submittedAt))}`
+          : "";
+
+        const infoDiv = document.createElement("div");
+        infoDiv.innerHTML = `
+          <div class="user-email">${escapeHtml(rec.fullName || "No Name")} — ${escapeHtml(rec.email)}${tagBadge}</div>
+          <div class="user-sub">Phone: ${escapeHtml(rec.phone || "-")}${rec.channel ? ` • Channel: ${escapeHtml(rec.channel)}` : ""}</div>
+          ${rec.note ? `<div class="user-sub">Note: ${escapeHtml(rec.note)}</div>` : ""}
+          ${submittedStr ? `<div class="user-sub">Submitted: ${submittedStr}</div>` : ""}
+        `;
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "mini danger";
+        delBtn.textContent = "Delete";
+        delBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          deleteRegistration(auth.currentUser, rec.uid, rec.email);
+        });
+
+        li.appendChild(infoDiv);
+        li.appendChild(delBtn);
+        ul.appendChild(li);
+      }
+
+      details.appendChild(ul);
+      registrationsContainer.appendChild(details);
+    }
+
     function collectAllUserRecords(usersData, blockedData, clicksData) {
       const clicksMap = computeClicksByUser(clicksData);
       const uidSet = new Set([
         ...Object.keys(usersData || {}),
         ...Object.keys(blockedData || {}),
         ...Object.keys(clicksMap),
-        ...Object.keys(latestUserTagsData || {})
+        ...Object.keys(latestUserTagsData || {}),
+        ...Object.keys(latestRegistrationsData || {})
       ]);
 
       const records = [];
@@ -508,7 +635,8 @@
         const uInfo = usersData?.[uid] || {};
         const bInfo = blockedData?.[uid] || {};
         const tInfo = latestUserTagsData?.[uid] || {};
-        const email = uInfo.email || bInfo.email || tInfo.email || uid;
+        const rInfo = latestRegistrationsData?.[uid] || {};
+        const email = uInfo.email || bInfo.email || tInfo.email || rInfo.email || uid;
         const isBlocked = Boolean(blockedData?.[uid]);
         const tag = getUserTagValue(uid);
         const uniqueClicks = clicksMap[uid]?.uniqueClicks || 0;
@@ -595,6 +723,7 @@
         }
 
         openTagEditorUids.delete(uid);
+        renderRegistrations();
         renderAllUsers();
         renderHistoryCards(user);
         msgEl.textContent = cleanTag ? `${email} साठी "${cleanTag}" टॅग सेव्ह झाला.` : `${email} चा टॅग काढला.`;
@@ -1186,16 +1315,18 @@
       let usersData = {};
       let blockedData = {};
       let tagsData = {};
+      let regData = {};
 
       try {
         const idToken = await user.getIdToken();
-        const [resHist, resClicks, resUsers, resBlocked, resLogs, resTags] = await Promise.all([
+        const [resHist, resClicks, resUsers, resBlocked, resLogs, resTags, resReg] = await Promise.all([
           fetch(`${BASE_URL}/history.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/clicks.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/blocked_users.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
           fetch(`${BASE_URL}/click_logs.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
-          fetch(`${BASE_URL}/user_tags.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" })
+          fetch(`${BASE_URL}/user_tags.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" }),
+          fetch(`${BASE_URL}/registrations.json?auth=${encodeURIComponent(idToken)}`, { cache: "no-store" })
         ]);
         if (!resHist.ok) throw new Error(`HTTP ${resHist.status}`);
 
@@ -1205,6 +1336,7 @@
         blockedData = resBlocked.ok ? (await resBlocked.json()) || {} : {};
         clickLogsData = resLogs.ok ? (await resLogs.json()) || {} : {};
         tagsData = resTags.ok ? (await resTags.json()) || {} : {};
+        regData = resReg.ok ? (await resReg.json()) || {} : {};
       } catch (e) {
         historyListEl.textContent = `हिस्ट्री लोड झाली नाही: ${e?.message || ""}`;
         return;
@@ -1216,7 +1348,9 @@
       latestUsersData = usersData;
       latestBlockedData = blockedData;
       latestUserTagsData = tagsData;
+      latestRegistrationsData = regData;
 
+      renderRegistrations();
       renderAllUsers();
 
       try {
@@ -1240,6 +1374,10 @@
       );
     }
 
+    regSearchInput.addEventListener("input", () => {
+      regSearchQuery = regSearchInput.value;
+      renderRegistrations();
+    });
     userSearchInput.addEventListener("input", () => {
       userSearchQuery = userSearchInput.value;
       renderAllUsers();
